@@ -20,7 +20,7 @@ async function collect(prepare = async () => {}) {
       ROUTES.splice(1);
       PAGE_ROUTES.splice(1);
       working = Infinity;  // no pictures or key points here: the reader's own browser adds those
-      const data = {made: Date.now(), sections: {}, gigs: null}, report = [];
+      const data = {made: Date.now(), expected: SECTIONS.filter(s => !s.own).map(s => s.name), sections: {}, gigs: null}, report = [];
       for (const [i, section] of SECTIONS.entries()) {
         if (section.own && section.own !== loadGigs) continue;
         await load(i, true);
@@ -29,7 +29,7 @@ async function collect(prepare = async () => {}) {
         if (gigs) data.gigs = gigs;
         for (const r of results || []) {
           const count = r.recent ? r.recent.length : gigs?.shows.length || 0;
-          report.push(`${count ? "WORKS " : "FAILED"}  ${section.name}: ${r.source} (${count})${count ? "" : " " + (r.reasons.join("; ") || r.error)}`);
+          report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? "" : " " + (r.reasons.join("; ") || r.error)}`);
         }
       }
       return {data, report};
@@ -48,6 +48,9 @@ async function main() {
   }
   fs.mkdirSync(OUT, {recursive: true});
   fs.copyFileSync(path.join(__dirname, "news.html"), path.join(OUT, "index.html"));
+  const missing = data.expected.filter(name => !data.sections[name]);
+  if (missing.length) console.log(`No stories for: ${missing.join(", ")}. The page will try to load these itself.`);
+  delete data.expected;
   fs.writeFileSync(path.join(OUT, "data.json"), JSON.stringify(data));
   console.log(`Saved ${Object.keys(data.sections).length} news tabs.`);
 }

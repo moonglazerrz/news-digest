@@ -127,15 +127,15 @@ const SECTIONS = [
     ],
     big: /\b(apple|google|alphabet|microsoft|amazon|meta|nvidia|openai|anthropic|tesla|spacex|tiktok|samsung|tsmc|intel|ai|chips?|breach|hack\w*|outage|antitrust|ban\w*|lawsuit|layoffs?|acqui\w+|ipo|billion|trillion|launch\w*)\b/gi,
     skip: /\b(coupons?|promo codes?|gift guide|% off|best .*deals|deals of|buying guide)\b|^(the )?(\d+ )?best\b|\breview( \(20\d\d\))?:|^review\b/i},
-  {icon: "🇸🇬", name: "SG Gossip", singapore: true, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP}]],
+  {icon: "🇸🇬", name: "SG Gossip", singapore: true, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
     big: /\b(mediacorp|star awards|jj lin|stefanie sun|fann wong|zoe tay|jeanette aw|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
-  {icon: "🌟", name: "World Gossip", singapore: false, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP}]],
+  {icon: "🌟", name: "World Gossip", singapore: false, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
     big: /\b(blackpink|bts|taylor swift|jay chou|hollywood|netflix|oscars?|grammys?|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
   {icon: "🎭", name: "Lifestyle", skip: GRIM, feeds: [
       ["CNA Lifestyle", CNA_FEED.replace("&category=", ""), {link: /\/\/cnalifestyle\./}],
       ["CNA Lifestyle", "https://cnalifestyle.channelnewsasia.com/", {page: /^\/[a-z-]+\/[a-z0-9-]+-\d{5,}\/?$/, backup: googleNews("cnalifestyle.channelnewsasia.com")}],
       asiaOne("lifestyle", LIFESTYLE),
-      ["Mothership", MOTHERSHIP, {only: LIFESTYLE}],
+      ["Mothership", MOTHERSHIP, {only: LIFESTYLE, backup: googleNews("mothership.sg"), backupOnly: LIFESTYLE}],
     ],
     big: /\b(new|opens?|opening|first|michelin|free|best|guide|sale|festival|popular|closing|2027|2028)\b/gi},
   {icon: "🎤", name: "Concerts", own: loadGigs, feeds: []},
@@ -399,7 +399,7 @@ async function loadFeed([source, url, options = {}]) {
     recent = backup.all.filter(s => isRecent(s) && (!options.backupOnly || options.backupOnly.test(s.title)));
     recent.forEach((s, i) => { s.place = i; });
     if (recent.length) reasons = [];
-    else reasons = [...reasons, ...backup.reasons];
+    else if (reasons.length) reasons = [...reasons, ...backup.reasons];  // no reasons: the source works, it just has nothing new
   }
   recent = recent.map(s => ({...s})).sort((a, b) => b.time - a.time);
   return {source, url, recent, reasons, error: recent.length ? "" : reasons.length ? "could not be loaded" : "had nothing for this tab from the last 24 hours"};
