@@ -1,0 +1,6 @@
+{
+  "name": "news-digest",
+  "private": true,
+  "scripts": {"collect": "node collect.js"},
+  "dependencies": {"playwright": "1.63.0"}
+}

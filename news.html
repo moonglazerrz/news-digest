@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Today's news</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--text:#16181d;--muted:#5a6170;--line:#dfe2e8;--link:#0b57b7;--on:#fff;--note:#fff3d1;--cna:#c0142b;--st:#0c3b75}
+@media(prefers-color-scheme:dark){:root{--bg:#121418;--card:#1c1f26;--text:#eceef2;--muted:#a3abba;--line:#30343e;--link:#8ab8ff;--on:#10131a;--note:#3b3215}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 14px 40px}
+h1{font-size:1.45rem;line-height:1.25;margin:0}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#status{color:var(--muted);font-size:.88rem;margin:4px 0 0}
+button{font:inherit;cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 14px}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.tabs{position:sticky;top:0;z-index:1;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;background:var(--bg);margin:0 -14px;padding:14px 14px 12px}
+.tabs::-webkit-scrollbar{display:none}
+@media(min-width:700px){.tabs{flex-wrap:wrap}}
+.tabs button{flex:none;font-weight:600;border-radius:999px;white-space:nowrap}
+.tabs button span{font-weight:400;opacity:.75;margin-right:3px}
+.tabs [aria-selected=true]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.windows{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.windows button{min-height:44px;border-radius:999px;font-size:.92rem;font-weight:600}
+.windows [aria-pressed=true]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);color:var(--link)}
+.window-dates{color:var(--muted);font-size:.9rem;margin:0 0 10px}
+.gig{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.gig .line{margin:0 0 6px}
+.poster{display:grid;place-items:center;width:100%;aspect-ratio:16/9;padding:12px;text-align:center;font-size:1.5rem;font-weight:700;color:#fff;background:linear-gradient(135deg,#3b1f6b,#a3195b)}
+.has-photo .poster{display:none}
+li .buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+li .buttons a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:600;font-size:.95rem}
+li .buttons a.buy{background:var(--link);border-color:var(--link);color:var(--on)}
+@media(min-width:700px){.gig{display:grid;grid-template-columns:270px 1fr;align-items:start}}
+.also{font-size:.84rem;font-weight:600;margin:0 0 8px}
+.note{background:var(--note);border-radius:10px;padding:10px 12px;font-size:.9rem;margin:0 0 10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:.88rem;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}
+details p{margin:8px 0 0}
+ol{list-style:none;margin:0;padding:0}
+li{margin:0 0 10px}
+li a{display:block;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+li a:hover{border-color:var(--link)}
+h2{font-size:1.05rem;line-height:1.3;margin:0 0 5px;color:var(--link)}
+li p{margin:0 0 8px;font-size:.95rem}
+.body{padding:13px 14px}
+.photo{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}
+li ul{list-style:none;margin:0 0 10px;padding:0;font-size:.95rem}
+li ul li{margin:0 0 7px}
+.line{display:grid;grid-template-columns:1.45em 1fr;gap:6px}
+.wait{color:var(--muted);font-size:.84rem}
+@media(min-width:700px){li .has-photo{display:grid;grid-template-columns:270px 1fr;align-items:start}}
+.meta{color:var(--muted);font-size:.84rem}
+.src{color:#fff;border-radius:5px;padding:2px 7px;font-weight:600;margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1 id="day"></h1><p id="status" role="status">Loading today's news…</p></div>
+    <button id="refresh" type="button">Refresh</button>
+  </div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="News sections"></div>
+  <div id="panels"></div>
+  <details id="problem" hidden><summary>What went wrong</summary><div id="reasons"></div></details>
+</main>
+<script>
+"use strict";
+// Every publisher: the site its links must point to, and its label colour.
+const SOURCES = {
+  "CNA": ["channelnewsasia.com", "#c0142b"],
+  "The Straits Times": ["straitstimes.com", "#0c3b75"],
+  "OilPrice": ["oilprice.com", "#1d5b8f"],
+  "Rigzone": ["rigzone.com", "#8a3b00"],
+  "World Oil": ["worldoil.com", "#7a1f1f"],
+  "Offshore Technology": ["offshore-technology.com", "#0a5c63"],
+  "CNBC": ["cnbc.com", "#3b3f8f"],
+  "The Guardian": ["theguardian.com", "#052962"],
+  "TechCrunch": ["techcrunch.com", "#0a6b2f"],
+  "The Verge": ["theverge.com", "#5b21b6"],
+  "Ars Technica": ["arstechnica.com", "#a83600"],
+  "BBC": ["bbc.co.uk bbc.com", "#9b1c1c"],
+  "Wired": ["wired.com", "#333333"],
+  "AsiaOne": ["asiaone.com", "#b5121b"],
+  "Mothership": ["mothership.sg", "#0b6464"],
+  "CNA Lifestyle": ["channelnewsasia.com", "#a3195b"],
+};
+const CNA_FEED = "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=";
+const CNBC_FEED = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=";
+const googleNews = site => `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${site} when:1d`)}&hl=en-SG&gl=SG&ceid=SG:en`;
+const MOTHERSHIP = "https://mothership.sg/feed/";
+// AsiaOne and CNA Lifestyle have no feed of their own that we know of, so read the public section page instead.
+//   page: what a story's address looks like on that page    backup: used if the page cannot be read
+const asiaOne = (part, only) => ["AsiaOne", `https://www.asiaone.com/${part}`,
+  {page: new RegExp(`^/${part}/[a-z0-9]+(-[a-z0-9]+){2,}/?$`), backup: googleNews("asiaone.com"), backupOnly: only}];
+const GOSSIP = /\b(celebrit\w*|actors?|actress\w*|singers?|stars?|superstar|idols?|k-?pop|k-?drama|c-?drama|influencers?|youtubers?|tiktok\w*|streamers?|djs?|comedian|getai|mediacorp|showbiz|film|movie|netflix|dating|romance|girlfriend|boyfriend|married|marr(?:y|ies|iage)|wedding|weds|divorc\w*|split|break-?up|affair|pregnan\w*|newborn|feud|scandal|rumou?rs?|viral|netizens?|instagram|fans?|blackpink|bts|taylor swift|hollywood)\b/i;
+const LIFESTYLE = /\b(food|eat\w*|restaurants?|cafes?|hawkers?|stalls?|buffets?|menu|dishes|bak\w+|coffee|bubble tea|bbt|desserts?|snacks?|travel\w*|trips?|holidays?|hotels?|staycation|malls?|shopping|fashion|beauty|skincare|wellness|fitness|home decor|renovat\w*|parenting|pets?|things to do|festival|pop-?up|exhibition|opens?|opening|outlets?|ikea|uniqlo|michelin)\b/i;
+const SINGAPORE = /\b(singapore\w*|s'?pore\w*|s’pore\w*|sg|mediacorp|getai|hdb|orchard|sentosa|jurong|tampines|toa payoh|jj lin|stefanie sun|fann wong|christopher lee|zoe tay|jeanette aw|rebecca lim|mark lee|jack neo|chantalle ng|desmond tan|joanne peh|qi yuwu|felicia chin|romeo tan|tay ping hui|dennis chew|gurmit singh|fandi|ben yeo|tosh zhang|xiaxue|night owl cinematics|tosh rock|kit chan|a-do|taufik batisah|nathan hartono|benjamin kheng|iman fandi)\b/i;
+const GRIM = /\b(murder\w*|rap(?:e|ed|ist)|sexual\w*|molest\w*|suicide|stabb\w*|crash\w*|jail\w*|killed|kills|police|arrest\w*|court|accident|fire|scam\w*|war|missile\w*)\b/i;
+// Sections with "big" rank the biggest stories first; the others split evenly between their sources, newest first.
+//   big: topics that count as major news    only: a story must mention this    skip: never show these
+const SECTIONS = [
+  {icon: "🇸🇬", name: "SG News", feeds: [["CNA", CNA_FEED + "10416"], ["The Straits Times", "https://www.straitstimes.com/news/singapore/rss.xml"]]},
+  {icon: "🌏", name: "World", feeds: [["CNA", CNA_FEED + "6311"], ["The Straits Times", "https://www.straitstimes.com/news/world/rss.xml"]]},
+  {icon: "🛢️", name: "Oil & Gas", feeds: [
+      ["OilPrice", "https://oilprice.com/rss/main"],
+      ["Rigzone", "https://www.rigzone.com/news/rss/rigzone_latest.aspx"],
+      ["World Oil", "https://worldoil.com/rss?feed=news"],
+      ["Offshore Technology", "https://www.offshore-technology.com/feed/"],
+      ["CNBC", CNBC_FEED + "19836768"],
+      ["The Guardian", "https://www.theguardian.com/business/oil/rss"],
+    ],
+    big: /\b(opec\S*|brent|wti|crude|oil prices?|gas prices?|lng|sanctions?|hormuz|iran|russia|saudi|aramco|exxon\w*|chevron|shell|bp|totalenergies|petronas|merger|acqui\w+|billion|record|outage|strike|explosion|spill)\b/gi,
+    only: /\b(oil|gas|crude|opec\S*|lng|petrol\w*|gasoline|diesel|fuels?|brent|wti|drill\w*|rigs?|refiner\w*|pipelines?|offshore|barrels?|shale|exxon\w*|chevron|shell|bp|aramco|energy)\b/i},
+  {icon: "💻", name: "Tech", feeds: [
+      ["TechCrunch", "https://techcrunch.com/feed/"],
+      ["The Verge", "https://www.theverge.com/rss/index.xml"],
+      ["Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"],
+      ["BBC", "https://feeds.bbci.co.uk/news/technology/rss.xml"],
+      ["The Guardian", "https://www.theguardian.com/technology/rss"],
+      ["Wired", "https://www.wired.com/feed/rss"],
+      ["CNBC", CNBC_FEED + "19854910"],
+    ],
+    big: /\b(apple|google|alphabet|microsoft|amazon|meta|nvidia|openai|anthropic|tesla|spacex|tiktok|samsung|tsmc|intel|ai|chips?|breach|hack\w*|outage|antitrust|ban\w*|lawsuit|layoffs?|acqui\w+|ipo|billion|trillion|launch\w*)\b/gi,
+    skip: /\b(coupons?|promo codes?|gift guide|% off|best .*deals|deals of|buying guide)\b|^(the )?(\d+ )?best\b|\breview( \(20\d\d\))?:|^review\b/i},
+  {icon: "🇸🇬", name: "SG Gossip", singapore: true, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP}]],
+    big: /\b(mediacorp|star awards|jj lin|stefanie sun|fann wong|zoe tay|jeanette aw|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
+  {icon: "🌟", name: "World Gossip", singapore: false, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP}]],
+    big: /\b(blackpink|bts|taylor swift|jay chou|hollywood|netflix|oscars?|grammys?|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
+  {icon: "🎭", name: "Lifestyle", skip: GRIM, feeds: [
+      ["CNA Lifestyle", CNA_FEED.replace("&category=", ""), {link: /\/\/cnalifestyle\./}],
+      ["CNA Lifestyle", "https://cnalifestyle.channelnewsasia.com/", {page: /^\/[a-z-]+\/[a-z0-9-]+-\d{5,}\/?$/, backup: googleNews("cnalifestyle.channelnewsasia.com")}],
+      asiaOne("lifestyle", LIFESTYLE),
+      ["Mothership", MOTHERSHIP, {only: LIFESTYLE}],
+    ],
+    big: /\b(new|opens?|opening|first|michelin|free|best|guide|sale|festival|popular|closing|2027|2028)\b/gi},
+  {icon: "🎤", name: "Concerts", own: loadGigs, feeds: []},
+  {icon: "🎫", name: "SG Events", own: loadEvents, feeds: []},
+];
+
+// ---- Concerts ----
+// Checked on 1 Jan 2027 against venue, promoter and ticket pages. Shows leave the list once their last night has passed.
+const GIGS_CHECKED = "1 Jan 2027";
+const VENUES = {  // name: [people it holds, address, nearest MRT]
+  "National Stadium": [55000, "1 Stadium Drive, Singapore 397629", "Stadium MRT"],
+  "Singapore Indoor Stadium": [12000, "2 Stadium Walk, Singapore 397691", "Stadium MRT"],
+};
+const KALLANG = "https://www.thekallang.com.sg/en/things-to-do/events/", LIVE_NATION = "https://www.livenation.sg/event/";
+const TICKETMASTER = ["Ticketmaster", "https://ticketmaster.sg/activity"];
+const GIGS = [
+  {artist: "Jay Chou", tour: "Carnival II World Tour", venue: "National Stadium", nights: ["2027-01-08", "2027-01-09", "2027-01-10"], time: "8pm on 8 Jan, 7.30pm on 9 and 10 Jan", price: "S$238 to S$398", buy: TICKETMASTER, info: KALLANG + "jay-chou--carnival---world-tour-2027-in-singapore.html"},
+  {artist: "Doh Kyung Soo (D.O.)", tour: "Day Off tour", venue: "Singapore Indoor Stadium", nights: ["2027-01-09"], time: "7pm", price: "S$238 to S$328", buy: TICKETMASTER, info: KALLANG + "2026-2027-doh-kyung-soo-concert-tour-day-off-in-singapore.html"},
+  {artist: "Westlife", tour: "25: The Anniversary World Tour", venue: "Singapore Indoor Stadium", nights: ["2027-01-16", "2027-01-17", "2027-01-18"], time: "8pm on 18 Jan. Check the ticket page for the other nights", price: "S$138 to S$328", status: "First two nights sold out, so a third (18 Jan) was added", buy: TICKETMASTER, info: KALLANG + "westlife-25--the-anniversary-world-tour.html"},
+  {artist: "BOYNEXTDOOR", tour: "Knock On Vol. 2", venue: "Singapore Indoor Stadium", nights: ["2027-01-23"], time: "5pm", price: "S$188 to S$328", buy: TICKETMASTER, info: KALLANG + "BOYNEXTDOOR-TOUR--KNOCK-ON-VOL-2-IN-SINGAPORE.html"},
+  {artist: "Kenshi Yonezu", tour: "GHOST World Tour", venue: "Singapore Indoor Stadium", nights: ["2027-01-29", "2027-01-30"], time: "8pm", buy: TICKETMASTER, info: KALLANG + "kenshi-yonezu-ghost-world-tour-in-singapore-2026.html"},
+  {artist: "KATSEYE", tour: "The Wildworld Tour", venue: "Singapore Indoor Stadium", nights: ["2027-02-10"], price: "S$188 to S$398 (reported, not confirmed)", buy: TICKETMASTER, info: KALLANG + "katseye-the-wildworld-tour.html"},
+  {artist: "Maroon 5", tour: "Asia 2027", venue: "National Stadium", nights: ["2027-02-12"], time: "8pm", price: "S$128 to S$488", buy: ["Ticketmaster", "https://ticketmaster.sg/activity/detail/27sg_maroon5"], info: KALLANG + "maroon-5-asia-2027.html"},
+  {artist: "YOASOBI", tour: "Super Planet tour", venue: "National Stadium", nights: ["2027-02-20"], time: "7pm", price: "S$108 to S$498", status: "Many seated categories reported sold out", buy: TICKETMASTER, info: KALLANG + "yoasobi-asia-10-city-dome-and-stadium-tour-2026-2027.html"},
+  {artist: "IU", tour: "World Tour 2027", venue: "National Stadium", nights: ["2027-03-06", "2027-03-07"], status: "One report says general sale is sold out", buy: TICKETMASTER},
+  {artist: "Stray Kids", tour: "RUN IT World Tour", venue: "Singapore Indoor Stadium", nights: ["2027-03-06", "2027-03-07"], time: "6pm", price: "S$168 to S$378", status: "Reported sold out", buy: TICKETMASTER, info: LIVE_NATION + "stray-kids-world-tour-run-it-singapore--singapore-tickets-edp1692516"},
+  {artist: "ENHYPEN", tour: "Blood Saga World Tour", venue: "National Stadium", nights: ["2027-03-14"], time: "7pm", price: "S$168 to S$388", buy: TICKETMASTER, info: KALLANG + "2027-enhypen-world-tour-blood-saga-in-singapore.html"},
+  {artist: "The Script", tour: "Man In The Arena Tour", venue: "Singapore Indoor Stadium", nights: ["2027-03-31"], price: "S$118 to S$288", buy: ["SISTIC", "https://www.sistic.com.sg/events/script0327"], info: KALLANG + "the-script--man-in-the-arena--tour.html"},
+  {artist: "beabadoobee", tour: "The Powerlines Tour", venue: "Singapore Indoor Stadium", nights: ["2027-04-04"], buy: TICKETMASTER, info: KALLANG + "beabadoobee-the-powerlines-tour-in-singapore.html"},
+  {artist: "Siti Nurhaliza", tour: "Legacy Bumantara", venue: "Singapore Indoor Stadium", nights: ["2027-04-10"], buy: ["SISTIC", "https://www.sistic.com.sg/"], info: KALLANG + "legacy-bumantara-dato-sri-siti-nurhaliza.html"},
+  {artist: "Bruno Mars", tour: "The Romantic Tour", venue: "National Stadium", nights: ["2027-04-13", "2027-04-14", "2027-04-17", "2027-04-18"], time: "8pm", price: "From about S$148 (reported, not confirmed)", buy: TICKETMASTER, info: KALLANG + "Bruno-Mars-The-Romantic-Tour-in-Singapore.html"},
+];
+
+// ---- Singapore events ----
+// Checked on 1 Jan 2027. runs: first and last day of each run. big: 1 to 3, how major the event is.
+// info: a page about this event, which also supplies the picture (unless noPhoto, when that page covers many events).
+const EVENTS_CHECKED = "2027-01-01";
+const GARDENS = "https://www.gardensbythebay.com.sg/en/things-to-do/calendar-of-events/";
+const FLOWER_DOME = ["Flower Dome, Gardens by the Bay", "18 Marina Gardens Drive, Singapore 018953", "Gardens by the Bay MRT"];
+const ARTSCIENCE = ["ArtScience Museum, Marina Bay Sands", "6 Bayfront Avenue, Singapore 018974", "Bayfront MRT"];
+const GALLERY = ["National Gallery Singapore", "1 St Andrew's Road, Singapore 178957", "City Hall MRT"];
+const SANDS_THEATRE = ["Sands Theatre, Marina Bay Sands", "10 Bayfront Avenue, Singapore 018956", "Bayfront MRT"];
+const SANDS_EXPO = ["Sands Expo and Convention Centre, Marina Bay Sands", "10 Bayfront Avenue, Singapore 018956", "Bayfront MRT"];
+const EVENTS = [
+  {name: "Cosford Music Festival", icon: "🎶", runs: [["2027-01-01", "2027-01-03"]], place: ["Cosford Container Park", "30 Cosford Road, Singapore 499550"], big: 1, info: "https://elle.com.sg/life-culture/what-to-do-in-singapore-this-weekend-2026/", noPhoto: true},
+  {name: "Christmas at the Flower Dome", icon: "🎄", about: "Last days of the festive flower display.", runs: [["2026-11-27", "2027-01-03"]], place: FLOWER_DOME, big: 2, info: "https://www.gardensbythebay.com.sg/en/things-to-do/attractions/flower-dome.html"},
+  {name: "Singapore Motorshow 2027", icon: "🚗", about: "The 20th edition, with new car launches from about 40 brands.", runs: [["2027-01-07", "2027-01-10"]], place: ["Suntec Singapore", "1 Raffles Boulevard, Singapore 039593", "Promenade or Esplanade MRT"], price: "S$10. Preview tickets on 7 Jan are S$20", buy: ["SISTIC", "https://www.sistic.com.sg/"], big: 3, info: "https://littlebigreddot.com/singapore-motorshow-2027-20th-edition-38-brands-suntec/"},
+  {name: "Pop after Pop: Art around Us", icon: "🎨", about: "More than 200 Pop artworks, including Andy Warhol and Roy Lichtenstein.", runs: [["2026-12-11", "2027-04-04"]], place: GALLERY, big: 2, info: "https://www.nationalgallery.sg/sg/en/exhibitions/Pop-after-Pop-Art-around-Us.html"},
+  {name: "More than Human", icon: "🌿", about: "Over 140 artworks, installations and interactive projects about the living world.", runs: [["2026-11-28", "2027-05-16"]], place: ARTSCIENCE, big: 2, info: "https://www.marinabaysands.com/museum/exhibitions/more-than-human.html"},
+  {name: "David Attenborough's First Life", icon: "🦕", runs: [["2026-12-18", "2027-03-31"]], place: ARTSCIENCE, big: 1, info: "https://www.marinabaysands.com/museum/whats-on.html", noPhoto: true},
+  {name: "Disney Garden of Wonder", icon: "🏰", about: "Disney-themed flower display.", runs: [["2026-06-08", "2027-03-14"]], place: ["Floral Fantasy, Gardens by the Bay", "18 Marina Gardens Drive, Singapore 018953", "Bayfront MRT"], big: 2, info: "https://www.singapore-tickets.com/gardens-by-the-bay-tickets/events/", noPhoto: true},
+  {name: "Fan Chang Tien: Rhythm of the Southern Brush", icon: "🖌️", runs: [["2026-10-16", "2027-01-31"]], place: GALLERY, big: 1, info: "https://www.nationalgallery.sg/sg/en/the-gallery-edit/whats-on-national-gallery-singapore-oct-dec-2026.html", noPhoto: true},
+  {name: "Light to Night Singapore 2027", icon: "✨", about: "Pop art lights up the Civic District after dark. Theme: Pop. Power. Play.", runs: [["2027-01-15", "2027-01-31"]], hours: "Mon to Thu 10am to 7pm, Fri to Sun 10am to midnight", place: ["National Gallery Singapore and the Civic District", "1 St Andrew's Road, Singapore 178957", "City Hall MRT"], price: "Free. Some programmes need tickets", big: 3, info: "https://www.artweek.sg/saw-events/light-to-night-singapore-2027-pop-power-play"},
+  {name: "Wicked Culture 2027", icon: "🛹", about: "Street culture, custom cars, streetwear and Asian hip-hop.", runs: [["2027-01-15", "2027-01-17"]], hours: "Fri 12pm to 10pm, Sat 11am to 1am, Sun 11am to 10pm", place: SANDS_EXPO, price: "S$30 for 1 day, S$75 for 3 days", buy: ["the official site", "https://wickedwallop.com/"], big: 2, info: "https://alvinology.com/2026/12/16/wicked-culture-2027-returns-to-marina-bay-with-biggest-line-up-yet-featuring-hanumankind-street-art-and-extreme-sports/"},
+  {name: "Spring Blossoms", icon: "🐐", about: "Chinese New Year flower display for the Year of the Goat.", runs: [["2027-01-15", "2027-02-28"]], hours: "9am to 9pm daily", place: FLOWER_DOME, big: 2, info: GARDENS + "spring-blossoms.html"},
+  {name: "Singapore Art Week 2027", icon: "🖼️", about: "Over 100 exhibitions, installations and programmes.", runs: [["2027-01-21", "2027-01-31"]], place: ["Island-wide"], big: 3, info: "https://www.artweek.sg/", pic: "https://thesmartlocal.com/read/singapore-art-week-2027/"},
+  {name: "ART SG 2027", icon: "🖼️", about: "Contemporary art fair.", runs: [["2027-01-22", "2027-01-24"]], place: SANDS_EXPO, big: 2, info: "https://taniameter.com/singapore-art-week-2027-guide/", noPhoto: true},
+  {name: "Es Devlin: A Memory Palace", icon: "🎭", about: "Nine installations by the stage designer behind Super Bowl halftime shows.", runs: [["2027-01-23", "2027-08-10"]], place: ARTSCIENCE, big: 2, info: "https://danamic.org/2026/11/15/seen-a-super-bowl-halftime-show-meet-es-devlin-at-artscience-museum-from-23-january-2027/"},
+  {name: "HSBC SVNS Singapore", icon: "🏉", about: "International rugby sevens.", runs: [["2027-01-30", "2027-01-31"]], place: ["National Stadium", "1 Stadium Drive, Singapore 397629", "Stadium MRT"], big: 3, info: KALLANG + "hsbc-svns-singapore.html"},
+  {name: "Chinese New Year", icon: "🧧", about: "Public holidays on 6 and 7 Feb, with 8 Feb in lieu. Chinatown light-up and River Hongbao dates were not announced when I checked.", runs: [["2027-02-06", "2027-02-08"]], place: ["Chinatown and island-wide", "", "Chinatown MRT"], big: 3, info: "https://www.sassymamasg.com/kid-friendly-events-chinese-new-year-singapore/"},
+  {name: "Moulin Rouge! The Musical", icon: "💃", runs: [["2027-02-16", "2027-03-28"]], place: SANDS_THEATRE, price: "From S$80, before fees", buy: ["Marina Bay Sands", "https://www.marinabaysands.com/entertainment/shows/moulin-rouge-the-musical.html"], big: 3, info: "https://www.marinabaysands.com/entertainment/shows/moulin-rouge-the-musical.html"},
+  {name: "Chingay Parade 2027", icon: "🎉", about: "Giant floats and performers. Theme: Symphony of Flow.", runs: [["2027-02-19", "2027-02-20"]], hours: "7.30pm", place: ["F1 Pit Building", "1 Republic Boulevard, Singapore 038975", "Promenade MRT"], price: "S$20 to S$60, before fees", buy: ["SISTIC", "https://www.sistic.com.sg/events/chingay0227"], big: 3, info: "https://www.sassymamasg.com/whats-on-chingay-parade-dates-tickets-floats/"},
+  {name: "HSBC Women's World Championship", icon: "⛳", about: "Top women golfers on the LPGA Tour.", runs: [["2027-02-25", "2027-02-28"]], place: ["Sentosa Golf Club, Tanjong Course", "27 Bukit Manis Road, Singapore 099892", "HarbourFront MRT"], status: "One listing says 24 to 27 Feb, so check before you go", big: 3, info: "https://www.visitsingapore.com/whats-happening/all-happenings/events/hsbc-womens-world-championship/"},
+  {name: "Sakura", icon: "🌸", about: "Cherry blossoms and wisteria in a Japanese garden setting.", runs: [["2027-03-09", "2027-04-11"]], hours: "9am to 9pm daily", place: FLOWER_DOME, big: 3, info: GARDENS + "sakura-2027.html"},
+  {name: "Artbox Singapore 2027", icon: "🛍️", about: "Creative market with food and shopping, 10th anniversary edition.", runs: [["2027-03-26", "2027-03-28"], ["2027-04-02", "2027-04-04"]], place: ["Singapore Expo", "1 Expo Drive, Singapore 486150", "Expo MRT"], big: 3, info: "https://thehoneycombers.com/singapore/artbox-singapore/"},
+  {name: "Puteri Gunung Ledang The Musical", icon: "👑", runs: [["2027-04-09", "2027-04-11"]], place: ["Esplanade Theatre", "1 Esplanade Drive, Singapore 038981", "Esplanade MRT"], price: "S$55 to S$175", status: "Some listings also show 8 Apr", buy: ["Esplanade", "https://www.esplanade.com/"], big: 2, info: "https://littlebigreddot.com/puteri-gunung-ledang-the-musical-esplanade-april-2027-tickets/"},
+  {name: "Attack on Titan: The Musical", icon: "⚔️", runs: [["2027-04-15", "2027-05-02"]], place: SANDS_THEATRE, status: "Dates found on one listing only, so check before you plan", big: 2, info: "https://www.marinabaysands.com/entertainment/shows.html", noPhoto: true},
+  {name: "Tulipmania", icon: "🌷", about: "Tulip flower display.", runs: [["2027-04-23", "2027-05-20"]], place: FLOWER_DOME, big: 2, info: GARDENS + "tulipmania-2027.html"},
+];
+// Songkick lists new shows as they are announced, so use it to keep the list above up to date.
+const SONGKICK = ["", "?page=2"].map(page => "https://www.songkick.com/metro-areas/32258-singapore-singapore" + page);
+// Browsers block pages from reading another site's feed unless that site allows it.
+// So try the official address first, then public relays that pass the same feed along.
+const ROUTES = [
+  url => url,
+  url => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+  url => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(url),
+  url => "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url),
+];
+const PER_SECTION = 10, HOUR = 3600e3, SAVE_KEY = "news-section-";
+// Only link to the publisher itself, whatever a helper sends back.
+function ownLink(link, source) {
+  try {
+    const url = new URL(link);
+    return /^https?:$/.test(url.protocol) && SOURCES[source][0].split(" ").some(d => url.hostname === d || url.hostname.endsWith("." + d));
+  } catch { return false; }
+}
+const STOP = new Set(("a an the and or but of to in on at by for from with as is are was were be been has have had it its " +
+  "this that after over amid into out up new says say said will who how why what").split(" "));
+const $ = id => document.getElementById(id);
+const sgt = (time, options) => new Intl.DateTimeFormat("en-SG", {timeZone: "Asia/Singapore", ...options}).format(time);
+const longDay = time => sgt(time, {weekday: "long", day: "numeric", month: "long", year: "numeric"});
+const clock = time => sgt(time, {hour: "numeric", minute: "2-digit", hour12: true});
+
+function clean(text) {
+  const plain = new DOMParser().parseFromString(text || "", "text/html").body.textContent;
+  return plain.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+function sentences(text) {
+  const out = [];
+  let start = 0;
+  for (const m of text.matchAll(/[.!?]["'’”]?(?=\s+[A-Z"'‘“])/g)) {
+    const end = m.index + m[0].length;
+    if (/\b(?:[A-Z]|Mr|Mrs|Ms|Mdm|Dr|Prof|St|No|Jan|Feb|Aug|Sept|Oct|Nov|Dec)\.$/.test(text.slice(start, end))) continue;
+    out.push(text.slice(start, end).trim());
+    start = end;
+  }
+  out.push(text.slice(start).trim());
+  return out.filter(Boolean);
+}
+// Whole sentences up to the limit, or a trimmed first sentence.
+function shorten(text, limit = 320) {
+  let short = "";
+  for (const s of sentences(text)) {
+    if ((short + " " + s).length > limit) break;
+    short = (short + " " + s).trim();
+  }
+  return short || (text.length <= limit ? text : text.slice(0, limit).replace(/\s+\S*$/, "") + "…");
+}
+
+function webImage(address, base) {
+  try {
+    const url = new URL((address || "").trim(), base);
+    if (url.protocol === "http:") url.protocol = "https:";
+    return url.protocol === "https:" ? url.href : "";
+  } catch { return ""; }
+}
+const imageIn = markup => webImage(new DOMParser().parseFromString(markup || "", "text/html").querySelector("img")?.getAttribute("src"));
+function feedImage(item) {
+  const all = tag => [...item.getElementsByTagNameNS("*", tag)];
+  const isImage = n => /^image/.test(n.getAttribute("type") || n.getAttribute("medium") || "") ||
+    /\.(jpe?g|png|webp)(\?|$)/i.test(n.getAttribute("url") || "");
+  const node = all("content").find(isImage) || all("thumbnail")[0] || all("enclosure").find(isImage);
+  return webImage(node?.getAttribute("url"));
+}
+function parseTime(text) {
+  text = (text || "").trim();
+  if (text && !/(z|gmt|ut|utc|[a-z]{3}|[+-]\d\d:?\d\d)$/i.test(text)) text += /T/.test(text) ? "+08:00" : " +0800";
+  return Date.parse(text);
+}
+const isGoogle = link => link.startsWith("https://news.google.com/");
+const usable = s => s.title && (ownLink(s.link, s.source) || isGoogle(s.link));
+// Google News adds the publisher to each headline and only repeats the headline as the summary.
+const tidy = s => isGoogle(s.link) ? {...s, title: s.title.replace(/\s+-\s+[^-]+$/, ""), summary: "", image: ""} : s;
+function parseFeed(xml, source) {
+  if (xml.trimStart().startsWith("{")) {  // rss2json sends JSON, with times in UTC
+    const data = JSON.parse(xml);
+    if (data.status !== "ok") throw new Error(data.message || "helper could not read the feed");
+    return data.items.map(item => ({
+      title: clean(item.title), summary: shorten(clean(item.description)),
+      image: webImage(item.thumbnail) || webImage(item.enclosure?.link) || imageIn(item.description), link: (item.link || "").trim(),
+      time: Date.parse((item.pubDate || "").replace(/^(\S+) (\S+)$/, "$1T$2Z")), source,
+    })).filter(usable).map(tidy);
+  }
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  if (doc.querySelector("parsererror") || !doc.querySelector("channel, feed")) throw new Error("not a news feed");
+  const get = (item, ...tags) => tags.map(tag => item.querySelector(":scope > " + tag)?.textContent.trim()).find(Boolean) || "";
+  return [...doc.querySelectorAll("item, entry")].map(item => {  // RSS calls them items, Atom calls them entries
+    const text = get(item, "description", "summary", "content");
+    const atom = item.querySelector(':scope > link[rel="alternate"], :scope > link[href]')?.getAttribute("href");
+    return {title: clean(get(item, "title")), summary: shorten(clean(text)), image: feedImage(item) || imageIn(text),
+      link: (atom || get(item, "link")).trim(), time: parseTime(get(item, "pubDate", "published", "updated", "date")), source};
+  }).filter(usable).map(tidy);
+}
+
+// Stories linked from a section page. Their times come later, from the story pages.
+function parsePage(body, source, address, pattern) {
+  const found = new Map();
+  for (const a of new DOMParser().parseFromString(body, "text/html").querySelectorAll("a[href]")) {
+    let url;
+    try { url = new URL(a.getAttribute("href"), address); } catch { continue; }
+    const link = url.origin + url.pathname, title = a.textContent.replace(/\s+/g, " ").trim();
+    if (url.origin !== new URL(address).origin || !pattern.test(url.pathname)) continue;
+    if (!found.has(link) || title.length > found.get(link).length) found.set(link, title);
+  }
+  const stories = [...found].map(([link, title]) => ({link, title, summary: "", image: "", source}));
+  if (stories.length < 3) throw new Error("no stories found on the page");
+  return stories.slice(0, 12);
+}
+async function addTimes(stories) {
+  const waiting = [...stories], done = [];
+  const reader = async () => {
+    for (let s; (s = waiting.shift());) {
+      let article = articles[s.link];
+      if (!article?.time) {
+        article = await fetchArticle(s);
+        if (article) remember(s.link, article);
+      }
+      if (article?.time) done.push({...s, title: article.title || s.title, image: article.image, summary: shorten(article.about), time: article.time, place: stories.indexOf(s)});
+    }
+  };
+  await Promise.race([Promise.all([reader(), reader(), reader()]), new Promise(end => setTimeout(end, 30000))]);
+  waiting.length = 0;
+  return done.filter(usable);
+}
+
+// The browser reports this when the app showing the page forbids internet access.
+let blocked = false;
+document.addEventListener("securitypolicyviolation", e => { if (/connect|default/.test(e.effectiveDirective)) blocked = true; });
+
+// Start each route a little after the last; the first good answer wins.
+async function race(url, parse) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 25000);
+  const host = route => new URL(route(url)).hostname;
+  const reasons = ROUTES.map(route => `${host(route)}: no answer in time`);
+  try {
+    return {reasons: [], all: await Promise.any(ROUTES.map(async (route, i) => {
+      await new Promise(done => setTimeout(done, i * 2000));
+      if (stop.signal.aborted) throw new Error("stopped");
+      try {
+        const reply = await fetch(route(url), {signal: stop.signal, cache: "no-store", credentials: "omit"});
+        const body = await reply.text();
+        if (!reply.ok) {
+          let why = "";
+          try { why = ": " + JSON.parse(body).message; } catch {}
+          throw new Error("HTTP " + reply.status + why);
+        }
+        const stories = parse(body);
+        if (!stories.length) throw new Error("empty feed");
+        return stories;
+      } catch (error) {
+        if (!stop.signal.aborted) reasons[i] = `${host(route)}: ${error.message}`;
+        throw error;
+      }
+    }))};
+  } catch {
+    return {all: [], reasons};
+  } finally {
+    clearTimeout(timer);
+    stop.abort();
+  }
+}
+const isRecent = s => s.time >= Date.now() - 24 * HOUR && s.time <= Date.now() + HOUR / 6;
+
+// Some tabs share a feed, so keep each answer for 10 minutes.
+const answers = new Map();
+function readOnce(url, read) {
+  const kept = answers.get(url);
+  if (kept && Date.now() - kept.at < HOUR / 6) return kept.answer;
+  const answer = read();
+  answers.set(url, {at: Date.now(), answer});
+  return answer;
+}
+async function loadFeed([source, url, options = {}]) {
+  let {all, reasons} = await readOnce(url, async () => {
+    if (!options.page) {
+      const got = await race(url, body => parseFeed(body, source));
+      got.all.forEach((s, i) => { s.place = i; });
+      return got;
+    }
+    const got = await race(url, body => parsePage(body, source, url, options.page));
+    const timed = await addTimes(got.all);
+    return {all: timed, reasons: got.all.length && !timed.length ? ["story pages could not be read"] : got.reasons};
+  });
+  if (options.link) all = all.filter(s => options.link.test(s.link));
+  if (options.only) all = all.filter(s => options.only.test(s.title + " " + s.summary));
+  let recent = all.filter(isRecent);
+  if (!recent.length && options.backup) {
+    const backup = await readOnce(options.backup, () => race(options.backup, body => parseFeed(body, source)));
+    recent = backup.all.filter(s => isRecent(s) && (!options.backupOnly || options.backupOnly.test(s.title)));
+    recent.forEach((s, i) => { s.place = i; });
+    if (recent.length) reasons = [];
+    else reasons = [...reasons, ...backup.reasons];
+  }
+  recent = recent.map(s => ({...s})).sort((a, b) => b.time - a.time);
+  return {source, url, recent, reasons, error: recent.length ? "" : reasons.length ? "could not be loaded" : "had nothing for this tab from the last 24 hours"};
+}
+
+const words = title => new Set((title.toLowerCase().replace(/['’]s\b/g, "").match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)));
+function isDuplicate(a, b) {
+  const path = s => new URL(s.link).pathname.replace(/\/$/, "");
+  if (a.source === b.source && path(a) === path(b)) return true;
+  const wa = words(a.title), wb = words(b.title);
+  const shared = [...wa].filter(w => wb.has(w)).length, total = wa.size + wb.size - shared;
+  return total > 0 && (shared === total || (shared >= 3 && shared / total >= 0.5));
+}
+// Rank by how many sources report a story, how prominent and recent it is, and whether it is a major topic.
+function pickBiggest(results, section) {
+  const pool = results.flatMap(r => r.recent).filter(s => {
+    const text = s.title + " " + s.summary;
+    return !("singapore" in section && section.singapore !== SINGAPORE.test(text)) && !(section.only && !section.only.test(text)) && !(section.skip && section.skip.test(s.title));
+  });
+  const seen = new Map();
+  for (const s of pool) {
+    s.words = new Map();
+    for (const w of words(s.summary)) s.words.set(w, 1);
+    for (const w of words(s.title)) s.words.set(w, 2);
+    for (const w of s.words.keys()) seen.set(w, (seen.get(w) || 0) + 1);
+  }
+  const weight = (s, w) => (s.words.get(w) || 0) * Math.log(1 + pool.length / seen.get(w));
+  const size = s => Math.sqrt([...s.words.keys()].reduce((sum, w) => sum + weight(s, w) ** 2, 0));
+  const alike = (a, b) => [...a.words.keys()].reduce((sum, w) => sum + weight(a, w) * weight(b, w), 0) / (size(a) * size(b) || 1);
+  const groups = [];
+  for (const s of pool.sort((a, b) => b.time - a.time)) {
+    const group = groups.find(g => isDuplicate(s, g[0]) || alike(s, g[0]) >= 0.3);
+    group ? group.push(s) : groups.push([s]);
+  }
+  const ranked = groups.map(group => {
+    const lead = group[0], sources = [...new Set(group.map(s => s.source))];
+    const topics = new Set((lead.title.match(section.big) || []).map(w => w.toLowerCase())).size;
+    const score = 3 * (sources.length - 1) + 2 * (1 - (Date.now() - lead.time) / (24 * HOUR)) +
+      1.5 * Math.max(0, 1 - Math.min(...group.map(s => s.place)) / 10) + 0.8 * Math.min(topics, 3);
+    const {words: _, ...story} = lead;
+    return {...story, image: lead.image || group.find(s => s.image)?.image || "", also: sources.filter(x => x !== lead.source), score};
+  }).sort((a, b) => b.score - a.score);
+  const chosen = [], count = {};
+  const share = Math.max(3, Math.ceil(PER_SECTION / new Set(results.map(r => r.source)).size));
+  for (const cap of [share, Infinity]) for (const s of ranked) {  // a fair share each, unless that leaves gaps
+    if (chosen.length < PER_SECTION && !chosen.includes(s) && (count[s.source] || 0) < cap) {
+      chosen.push(s);
+      count[s.source] = (count[s.source] || 0) + 1;
+    }
+  }
+  return chosen.sort((a, b) => b.score - a.score);
+}
+function pick(results, used) {
+  const queues = results.map(r => [...r.recent]), chosen = [];
+  while (chosen.length < PER_SECTION && queues.some(q => q.length)) {
+    for (const queue of queues) {
+      while (queue.length && chosen.length < PER_SECTION) {
+        const story = queue.shift();
+        if (![...used, ...chosen].some(s => isDuplicate(story, s))) { chosen.push(story); break; }
+      }
+    }
+  }
+  return chosen.sort((a, b) => b.time - a.time);
+}
+function makeNote(results, chosen, ranked) {
+  const notes = [], count = r => chosen.filter(s => s.source === r.source).length;
+  for (const r of results) {
+    if (r.error && results.some(other => other !== r && other.source === r.source && !other.error)) continue;
+    if (r.error && notes.some(note => note.startsWith(r.source + " "))) continue;
+    if (r.error) notes.push(`${r.source} ${r.error}.`);
+    else if (!ranked && count(r) < 5) notes.push(`${r.source} had only ${count(r)} fresh, non-duplicate stories.`);
+  }
+  if (notes.length && !ranked) for (const r of results) if (count(r) > 5) notes.push(`Filled with extra stories from ${r.source}.`);
+  if (chosen.length < PER_SECTION) notes.push(`Only ${chosen.length} of ${PER_SECTION} stories available.`);
+  return notes.join(" ");
+}
+
+// ---- Pictures and key points from the news pages ----
+const NOT_NEWS = /subscribe|newsletter|sign up|log in|download (our|the) app|follow us|read more|also read|related:|copyright|all rights reserved|ai[- ]generated|generated by an ai|telegram|whatsapp channel|advertisement|^source:|^photo:/i;
+function keyPoints(paragraphs, story) {
+  const known = [story.title, story.summary].map(words), list = [], count = new Map();
+  for (const p of paragraphs.slice(0, 30)) for (const text of sentences(p)) {
+    if (text.length >= 45 && text.length <= 260 && /[.!?]["'’”]?$/.test(text)) list.push({text, set: words(text), at: list.length});
+  }
+  for (const {set} of list) for (const w of set) count.set(w, (count.get(w) || 0) + 1);
+  const overlap = (a, b) => [...a].filter(w => b.has(w)).length / Math.max(1, Math.min(a.size, b.size));
+  for (const s of list) {
+    let score = 0;
+    for (const w of s.set) score += (count.get(w) - 1) + (known[0].has(w) ? 2 : 0);
+    s.score = score / Math.sqrt(s.set.size + 4) + 3 / (1 + s.at);
+    if (/^["'‘“]|^(he|she|they|it|this|these|those|but|and|however|meanwhile)\b/i.test(s.text)) s.score *= 0.5;
+  }
+  const best = [];
+  for (const s of [...list].sort((a, b) => b.score - a.score)) {
+    if (overlap(s.set, known[1]) < 0.6 && best.every(b => overlap(s.set, b.set) < 0.6)) best.push(s);
+    if (best.length === 3) break;
+  }
+  return best.sort((a, b) => a.at - b.at).map(s => s.text);
+}
+function readArticle(body, story) {
+  if (body.trimStart().startsWith("{")) {  // Microlink: picture and description only
+    const {status, data} = JSON.parse(body);
+    if (status !== "success") throw new Error("no preview");
+    return {image: webImage(data.image?.url), about: clean(data.description), points: [], title: "", time: parseTime(data.date) || 0};
+  }
+  const doc = new DOMParser().parseFromString(body, "text/html");  // scripts in here never run
+  const meta = name => doc.querySelector(`meta[property="${name}"],meta[name="${name}"]`)?.getAttribute("content") || "";
+  const image = webImage(meta("og:image") || meta("twitter:image"), story.link);
+  const root = doc.querySelector("article") || doc.querySelector("main") || doc.body;
+  const paragraphs = [...root.querySelectorAll("p")]
+    .filter(p => !p.closest("nav,footer,aside,header,figure,form"))
+    .map(p => p.textContent.replace(/\s+/g, " ").trim())
+    .filter(t => t.length >= 40 && !NOT_NEWS.test(t));
+  if (!image && !paragraphs.length) throw new Error("not an article page");
+  const published = meta("article:published_time") || body.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ||
+    doc.querySelector("article time[datetime], main time[datetime], time[datetime]")?.getAttribute("datetime");
+  const about = clean(meta("og:description"));
+  const title = clean(meta("og:title")).replace(/\s+[|–-]\s+(AsiaOne|CNA|Mothership)[^|]*$/i, "").replace(/, \w+ News - AsiaOne$/i, "");
+  return {image, about, title, time: parseTime(published) || 0, points: keyPoints(paragraphs, {...story, summary: story.summary || about})};
+}
+
+const PAGE_ROUTES = [ROUTES[0], ROUTES[1], ROUTES[2], url => "https://api.microlink.io/?url=" + encodeURIComponent(url)];
+const routeScore = {};  // publisher -> how each route has done, so failing ones are dropped quickly
+async function fetchArticle(story) {
+  const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0);
+  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2).sort((a, b) => scores[b] - scores[a] || a - b);
+  for (const i of order) {
+    try {
+      const reply = await fetch(PAGE_ROUTES[i](story.link), {signal: AbortSignal.timeout(12000), credentials: "omit"});
+      if (!reply.ok) throw new Error("HTTP " + reply.status);
+      const article = readArticle(await reply.text(), story);
+      scores[i] = Math.min(scores[i] + 1, 3);
+      return article;
+    } catch { scores[i]--; }
+  }
+  return null;
+}
+
+// Remember articles already read, so reopening the page is quick and the helpers are not overused.
+const ARTICLE_KEY = "news-articles";
+let articles = {};
+try { articles = JSON.parse(localStorage.getItem(ARTICLE_KEY)) || {}; } catch {}
+function remember(link, article) {
+  articles[link] = {...article, at: Date.now()};
+  articles = Object.fromEntries(Object.entries(articles).filter(([, a]) => Date.now() - a.at < 48 * HOUR));
+  try { localStorage.setItem(ARTICLE_KEY, JSON.stringify(articles)); } catch {}
+}
+
+// ---- Emojis that match what a line is about ----
+// Serious topics come first, so they win a tie against lighter ones.
+const EMOJIS = [
+  ["🕯️", "dead|dies?|died|deaths?|killed|killing|funeral|mourn\\w*|victims?|bodies"],
+  ["⚔️", "wars?|troops|military|missiles?|army|airstrikes?|ceasefire|soldiers?|drones?|defence|attacks?|rebels?"],
+  ["🚨", "police|arrest\\w*|crimes?|criminal|scams?|scammers?|theft|stolen|murder|drugs?|smuggl\\w*|suspects?|shooting"],
+  ["⚖️", "courts?|judges?|jail\\w*|trial(?! runs?)|sentenced?|charged|lawyers?|lawsuit|convicted|prosecutors?|laws?|legal|ruling|licen[cs]\\w*|regulat\\w*"],
+  ["🔥", "fires?|blaze|explosions?|wildfires?|burn(?:ed|ing|t)?"],
+  ["🌊", "floods?|flooding|tsunami|earthquakes?|quake|landslides?|cyclone|typhoon|hurricane"],
+  ["🌦️", "weather|rain\\w*|storms?|temperatures?|heatwave|haze|monsoon|snow\\w*|thunder\\w*"],
+  ["🏥", "hospitals?|health\\w*|doctors?|patients?|disease|virus|vaccin\\w*|medical|medisave|cancer|covid|clinics?|injur\\w*|dengue"],
+  ["🛢️", "oil|crude|brent|wti|opec|barrels?|petroleum|refiner\\w*|drill\\w*|rigs?|shale"],
+  ["⛽", "gas|lng|petrol|gasoline|diesel|fuels?|pipelines?"],
+  ["🤖", "ai|chatgpt|openai|anthropic|robots?|chatbots?|artificial intelligence|gemini|copilot"],
+  ["📱", "iphones?|smartphones?|phones?|android|ios|samsung|galaxy|pixel"],
+  ["🔌", "chips?|chipmakers?|semiconductors?|nvidia|tsmc|intel|processors?|gpus?"],
+  ["🚆", "trains?|rail\\w*|mrt|lrt|rts|metro|smrt"],
+  ["🚉", "stations?|commuters?|interchange|platforms?"],
+  ["🚌", "bus|buses"],
+  ["✈️", "flights?|airports?|airlines?|aircraft|planes?|changi airport|passengers?|sia|scoot"],
+  ["🚗", "cars?|vehicles?|drivers?|roads?|traffic|erp|coe|motorists?|motorcycl\\w*|expressway|lorr\\w*|taxis?"],
+  ["🚢", "ships?|vessels?|ports?|ferr\\w*|boats?|tankers?|maritime"],
+  ["🏠", "homes?|housing|hdb|flats?|property|condo\\w*|bto|rent\\w*|apartments?"],
+  ["🎓", "schools?|students?|teachers?|universit\\w*|education|exams?|psle|classrooms?"],
+  ["💻", "cyber\\w*|tech\\w*|software|online|internet|hack\\w*|data|digital|apps?|browsers?|microsoft|google|apple|amazon|meta"],
+  ["💼", "jobs?|workers?|employ\\w*|wages?|salar\\w*|layoffs?|retrench\\w*|unions?|hiring|workplace"],
+  ["📈", "econom\\w*|gdp|inflation|stocks?|shares?|markets?|growth|tariffs?|trade|exports?|investors?"],
+  ["💰", "money|cpf|savings?|banks?|budget|tax\\w*|gst|prices?|costs?|cash|rebates?|fund\\w*|payouts?|billion|million|fares?"],
+  ["🗳️", "elections?|votes?|voters?|voting|parliament|polls?|candidates?|ballots?"],
+  ["🏛️", "government|ministers?|ministry|president\\w*|prime minister|policy|policies|authorit\\w*|officials?|senate|congress"],
+  ["🤝", "agreements?|deals?|talks|summit|partnership|joint venture|cooperation|bilateral|signed"],
+  ["⚽", "football|soccer|match|matches|goals?|league|tournament|olympic\\w*|sports?|athletes?|tennis|badminton|coach|medals?"],
+  ["🍜", "food|restaurants?|hawkers?|eat\\w*|meals?|chefs?|coffee|dining|cafes?"],
+  ["💍", "weddings?|married|marr(?:y|ies|iage)|weds|engaged|propos(?:al|ed)"],
+  ["💔", "divorc\\w*|split|break-?up|breakup|affair|cheat\\w*"],
+  ["💕", "dating|romance|couple|girlfriend|boyfriend|relationship"],
+  ["👶", "pregnan\\w*|newborn|bab(?:y|ies)"],
+  ["🎤", "concerts?|singers?|songs?|albums?|k-?pop|tour"],
+  ["🌟", "celebrit\\w*|stars?|idols?|fans?|fame|influencers?"],
+  ["🤳", "viral|netizens?|instagram|tiktok|social media|videos?"],
+  ["🧳", "travel\\w*|trips?|hotels?|holidays?|tourists?|staycation"],
+  ["🛍️", "shopping|shops?|malls?|stores?|outlets?|sale|fashion"],
+  ["🎬", "films?|movies?|music|actors?|actress|drama|netflix|art|arts|museum|festival|exhibition"],
+  ["🎆", "new year\\w*|fireworks|countdown|celebrat\\w*|christmas|parade"],
+  ["🐾", "animals?|dogs?|cats?|wildlife|zoo|birds?|otters?|pets?|species"],
+  ["🌱", "climate|environment\\w*|green|carbon|emissions|energy|solar|sustainab\\w*|recycl\\w*|parks?|nature"],
+  ["🔬", "scien\\w*|research\\w*|stud(?:y|ies)|space|nasa|rockets?|satellites?"],
+  ["👨‍👩‍👧", "famil\\w*|parents?|child\\w*|kids|bab(?:y|ies)|elderly|seniors?|birth\\w*"],
+  ["🏗️", "construction|build\\w*|project|infrastructure|site"],
+  ["⏱️", "minutes?|hours?|journey time"],
+  ["📅", "monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december"],
+].map(([emoji, list]) => [emoji, new RegExp(`\\b(?:${list})\\b`, "gi")]);
+function emojiFor(text, used, fallback) {
+  let best = fallback, most = 0;
+  for (const [emoji, pattern] of EMOJIS) {
+    const hits = (text.match(pattern) || []).length;
+    if (hits > most && !used.has(emoji)) { best = emoji; most = hits; }
+  }
+  used.add(best);
+  return best;
+}
+function emojiLine(node, text, used, fallback) {
+  const icon = el("span", emojiFor(text, used, fallback));
+  icon.setAttribute("aria-hidden", "true");
+  node.classList.add("line");
+  node.replaceChildren(icon, el("span", text));
+  return node;
+}
+
+const queues = SECTIONS.map(() => []);
+let active = 0, working = 0;
+function enrich() {  // two at a time, and only for the tab being read
+  while (working < 2 && queues[active].length) {
+    const {story, card, done = fill} = queues[active].shift();
+    working++;
+    fetchArticle(story).then(article => {
+      if (article) remember(story.link, article);
+      done(card, story, article);
+    }).finally(() => { working--; enrich(); });
+  }
+}
+function addPhoto(card, image, onFail) {
+  if (!image || card.querySelector(".photo")) return;
+  const photo = el("img", "", "photo");
+  photo.alt = ""; photo.loading = "lazy"; photo.decoding = "async"; photo.referrerPolicy = "no-referrer";
+  photo.onerror = () => {
+    photo.remove();
+    card.classList.remove("has-photo");
+    onFail?.();
+  };
+  photo.src = image;
+  card.classList.add("has-photo");
+  card.prepend(photo);
+}
+function fill(card, story, article) {
+  card.querySelector(".wait")?.remove();
+  const image = story.image || article?.image;
+  addPhoto(card, image, () => {
+    if (story.image && article?.image && article.image !== story.image) fill(card, {...story, image: ""}, article);
+  });
+  const text = card.querySelector("p"), used = new Set();
+  const about = article?.about.length > story.summary.length ? shorten(article.about) : story.summary;
+  emojiLine(text, about || "Tap to read the full story.", used, "📝");
+  if (!article) return;
+  if (article.points.length && !card.querySelector("ul")) {
+    const list = el("ul");
+    list.append(...article.points.map(point =>
+      emojiLine(el("li"), point.replace(/^[A-Z][A-Z ,.'’/-]{2,40}:\s+/, ""), used, "🔹")));
+    text.after(list);
+  }
+}
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function show(index, {stories, note}) {
+  queues[index] = [];
+  const list = el("ol");
+  for (const s of stories) {
+    const link = el("a"), body = el("div", "", "body"), meta = el("span", "", "meta"), badge = el("span", s.source, "src"), row = el("li");
+    link.href = s.link; link.target = "_blank"; link.rel = "noopener noreferrer";
+    badge.style.background = SOURCES[s.source][1];
+    meta.append(badge, `${sgt(s.time, {day: "numeric", month: "short"})}, ${clock(s.time)}`);
+    body.append(el("h2", s.title), el("p"), meta);
+    if (s.also?.length) meta.before(el("div", `🔥 Big story: also in ${s.also.join(", ")}`, "also"));
+    link.append(body);
+    const known = articles[s.link];
+    if (known) fill(link, s, known);
+    else if (isGoogle(s.link)) fill(link, s, null);
+    else {
+      fill(link, s, null);
+      meta.before(el("p", "Loading more…", "wait"));
+      queues[index].push({story: s, card: link});
+    }
+    row.append(link); list.append(row);
+  }
+  $("panel-" + index).replaceChildren(...(note ? [el("p", "⚠️ " + note, "note")] : []), list);
+  enrich();
+}
+function showProblem(index) {
+  const lines = (state[index].results || []).filter(r => r.reasons.length).map(r => {
+    const line = el("p", `${r.source}: ${r.reasons.join("; ")}. `), link = el("a", "Check this feed directly");
+    link.href = r.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.style.color = "var(--link)";
+    line.append(link);
+    return line;
+  });
+  if (lines.length) lines.push(el("p", `Opened from: ${location.protocol} ${window.top === window ? "" : "(inside another page)"} ${blocked ? "(internet blocked by the app)" : ""}`));
+  $("reasons").replaceChildren(...lines);
+  $("problem").hidden = !lines.length;
+}
+
+// Saved copy, used only when nothing can be loaded. Some phones block storage for local files.
+function saved(index) { try { return JSON.parse(localStorage.getItem(SAVE_KEY + index)); } catch { return null; } }
+function save(index, digest) { try { localStorage.setItem(SAVE_KEY + index, JSON.stringify(digest)); } catch {} }
+
+// Songkick describes each show in a small block of data inside its page.
+function parseGigs(body) {
+  const shows = [], blocks = new DOMParser().parseFromString(body, "text/html").querySelectorAll('script[type="application/ld+json"]');
+  for (const block of blocks) {
+    let data;
+    try { data = [JSON.parse(block.textContent)].flat(); } catch { continue; }
+    for (const e of data) {
+      const day = String(e?.startDate || "").slice(0, 10), place = [e?.location].flat()[0];
+      if (!/Event|Festival/.test(String(e?.["@type"])) || !/^\d{4}-\d\d-\d\d$/.test(day) || !/singapore/i.test(JSON.stringify(place?.address || ""))) continue;
+      const artist = clean([e.performer].flat()[0]?.name || String(e.name || "").split(" @ ")[0]);
+      let link = "";
+      try { link = new URL(e.url); link = /(^|\.)songkick\.com$/.test(link.hostname) ? "https://" + link.hostname + link.pathname : ""; } catch {}
+      const picture = webImage([e.image].flat()[0]?.url || [e.image].flat()[0], "https://www.songkick.com/");
+      if (artist && link) shows.push({artist, venue: clean(place.name), nights: [day], link, image: /default/.test(picture) ? "" : picture, off: /Cancel|Postpone/i.test(String(e.eventStatus))});
+    }
+  }
+  return shows;
+}
+const nameKey = name => name.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+const venueSize = venue => VENUES[venue]?.[0] || (/national stadium/i.test(venue) ? 55000 : /indoor stadium/i.test(venue) ? 12000 :
+  /expo|arena|fort canning|gardens by the bay|padang/i.test(venue) ? 7000 : /star (theatre|performing)|star vista/i.test(venue) ? 5000 : /sands|esplanade|theatre|hall/i.test(venue) ? 2000 : 500);
+function topGigs(live) {
+  const today = new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Singapore"}).format(Date.now());
+  const all = GIGS.map(gig => ({...gig, nights: [...gig.nights]}));
+  const same = (a, b) => {
+    const x = nameKey(a.artist), y = nameKey(b.artist);
+    return x && y && (x === y || (Math.min(x.length, y.length) > 4 && (x.includes(y) || y.includes(x))));
+  };
+  for (const show of live) {
+    const match = all.find(gig => same(gig, show) && gig.nights.some(n => Math.abs(Date.parse(n) - Date.parse(show.nights[0])) < 7 * 24 * HOUR));
+    if (!match) {
+      if (!show.off) all.push({...show, venue: Object.keys(VENUES).find(v => show.venue.toLowerCase().endsWith(v.toLowerCase())) || show.venue, isNew: true});
+    } else {
+      match.image ||= show.image;
+      if (show.off) match.nights = match.nights.filter(n => n !== show.nights[0]);
+      else if (match.isNew && !match.nights.includes(show.nights[0])) match.nights.push(show.nights[0]);
+    }
+  }
+  for (const gig of all) gig.nights = gig.nights.filter(n => n >= today).sort();
+  return all.filter(gig => gig.nights.length)
+    .map(gig => ({...gig, size: venueSize(gig.venue) * gig.nights.length}))
+    .sort((a, b) => b.size - a.size || a.nights[0].localeCompare(b.nights[0]))
+    .slice(0, PER_SECTION)
+    .sort((a, b) => a.nights[0].localeCompare(b.nights[0]));
+}
+const ymd = time => new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Singapore"}).format(time);
+const noon = day => Date.parse(day + "T12:00:00+08:00");
+const niceDay = day => sgt(noon(day), {weekday: "short", day: "numeric", month: "short", year: "numeric"});
+function countdown(day) {
+  const days = Math.round((noon(day) - noon(ymd(Date.now()))) / (24 * HOUR));
+  return days < 0 ? "" : days === 0 ? "Today!" : days === 1 ? "Tomorrow" : `In ${days} days`;
+}
+// One concert or event: a picture, lines of [emoji, text], and buttons of [text, link, main?].
+function placeCard(index, {title, poster, lines, buttons, image, page}) {
+  const row = el("li"), card = el("article", "", "gig"), body = el("div", "", "body"), bar = el("div", "", "buttons");
+  body.append(el("h2", title));
+  for (const [icon, text] of lines) {
+    if (!text) continue;
+    const node = el("p", "", "line"), mark = el("span", icon);
+    mark.setAttribute("aria-hidden", "true");
+    node.append(mark, el("span", text));
+    body.append(node);
+  }
+  for (const [text, link, main] of buttons) {
+    if (!link) continue;
+    const a = el("a", text, main ? "buy" : "");
+    a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    bar.append(a);
+  }
+  body.append(bar);
+  card.append(el("div", poster, "poster"), body);
+  if (image) addPhoto(card, image);
+  else if (page) {
+    const known = articles[page];
+    if (known) addPhoto(card, known.image);
+    else queues[index].push({story: {link: page, source: new URL(page).hostname, title, summary: ""}, card, done: (_, __, found) => addPhoto(card, found?.image)});
+  }
+  row.append(card);
+  return row;
+}
+const mapLink = (...place) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(place.filter(Boolean).join(", "));
+
+function showGigs(index, gigs) {
+  queues[index] = [];
+  const list = el("ol");
+  for (const gig of gigs) {
+    const [, address, mrt] = VENUES[gig.venue] || [];
+    list.append(placeCard(index, {
+      title: gig.artist + (gig.tour ? `: ${gig.tour}` : ""), poster: "🎤 " + gig.artist, image: gig.image, page: gig.info,
+      lines: [
+        ["📅", gig.nights.map(niceDay).join(" • ")], ["⏳", countdown(gig.nights[0])], ["🕗", gig.time],
+        ["📍", [gig.venue, address].filter(Boolean).join(", ")], ["🚇", mrt],
+        ["💵", gig.price ? `${gig.price}, before booking fees` : "Price: see the ticket page"],
+        ["🎫", gig.status ? `${gig.status} (as of ${GIGS_CHECKED})` : ""],
+      ],
+      buttons: [
+        gig.buy ? [`🎟️ Buy on ${gig.buy[0]}`, gig.buy[1], true] : ["🎟️ Find tickets on Songkick", gig.link, true],
+        ["Event details", gig.info], ["Map", mapLink(gig.venue, address || "Singapore")],
+      ],
+    }));
+  }
+  $("panel-" + index).replaceChildren(el("p", "Only buy from the official seller. Resale tickets can be fake or refused at the door.", "note"), list);
+  enrich();
+}
+
+// ---- Events by time window ----
+function timeWindows() {
+  const today = ymd(Date.now()), [year, month] = today.split("-").map(Number);
+  const day = date => date.toISOString().slice(0, 10);
+  const first = ahead => day(new Date(Date.UTC(year, month - 1 + ahead, 1))), last = ahead => day(new Date(Date.UTC(year, month + ahead, 0)));
+  return [
+    ["🟢 This Week", today, day(new Date(Date.parse(today) + 7 * 24 * HOUR))],
+    ["🟡 This Month", today, last(0)],
+    ["🟠 Next Month", first(1), last(1)],
+    ["🔵 Next 2 Months", first(1), last(2)],
+    ["🟣 Next 3 Months", first(1), last(3)],
+  ];
+}
+function eventsBetween(from, to) {
+  const found = [];
+  for (const event of EVENTS) {
+    const runs = event.runs.filter(([start, end]) => start <= to && end >= from);
+    if (!runs.length) continue;
+    const starts = runs[0][0] >= from;  // something new in this window beats something that has been on for months
+    found.push({...event, runs, when: starts ? runs[0][0] : from, score: event.big + (starts ? 1.5 : 0) + (runs.at(-1)[1] <= to ? 0.5 : 0)});
+  }
+  return found.sort((a, b) => b.score - a.score || a.when.localeCompare(b.when)).slice(0, PER_SECTION)
+    .sort((a, b) => a.when.localeCompare(b.when) || b.score - a.score);
+}
+let chosenWindow = 0;
+function showEvents(index) {
+  queues[index] = [];
+  const windows = timeWindows(), [, from, to] = windows[chosenWindow], today = ymd(Date.now());
+  const bar = el("div", "", "windows"), list = el("ol");
+  bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "When");
+  windows.forEach(([label], i) => {
+    const button = el("button", label);
+    button.type = "button"; button.setAttribute("aria-pressed", i === chosenWindow);
+    button.onclick = () => { chosenWindow = i; showEvents(index); $("panel-" + index).querySelectorAll(".windows button")[i].focus(); };
+    bar.append(button);
+  });
+  const events = eventsBetween(from, to);
+  for (const event of events) {
+    const [venue, address, mrt] = event.place, [start] = event.runs[0], [, end] = event.runs.at(-1);
+    list.append(placeCard(index, {
+      title: `${event.icon} ${event.name}`, poster: `${event.icon} ${event.name}`, page: event.pic || (event.noPhoto ? "" : event.info),
+      lines: [
+        ["📝", event.about],
+        ["📅", event.runs.map(([a, b]) => a === b ? niceDay(a) : `${niceDay(a)} to ${niceDay(b)}`).join(" • ")],
+        ["⏳", start > today ? countdown(start) : end === today ? "Last day today!" : "On now"],
+        ["🕗", event.hours], ["📍", [venue, address].filter(Boolean).join(", ")], ["🚇", mrt],
+        ["💵", event.price || "Price: see the event page"], ["⚠️", event.status],
+      ],
+      buttons: [
+        event.buy && [`🎟️ Tickets: ${event.buy[0]}`, event.buy[1], true], ["Event details", event.buy?.[1] === event.info ? "" : event.info, !event.buy],
+        address || mrt ? ["Map", mapLink(venue, address || "Singapore")] : null,
+      ].filter(Boolean),
+    }));
+  }
+  if (!events.length) list.append(el("li", "Nothing on the list for these dates."));
+  $("panel-" + index).replaceChildren(bar, el("p", `📅 ${niceDay(from)} to ${niceDay(to)}: ${events.length} event${events.length === 1 ? "" : "s"}`, "window-dates"), list);
+  enrich();
+}
+async function loadEvents(index) {
+  showEvents(index);
+  const age = Math.round((noon(ymd(Date.now())) - noon(EVENTS_CHECKED)) / (24 * HOUR));
+  state[index].status = `Big events in Singapore. List checked ${niceDay(EVENTS_CHECKED)}.` + (age > 30 ? " It is over a month old, so newer events may be missing." : "");
+}
+async function loadGigs(index, fresh) {
+  const s = state[index];
+  showGigs(index, topGigs([]));  // the built-in list appears at once, even with no internet
+  const ready = (await hostedNews())?.gigs;
+  let live = ready?.shows || [], checked = ready?.made;
+  if (!live.length || fresh || Date.now() - checked > 24 * HOUR) {
+    const pages = await Promise.all(SONGKICK.map(url => race(url, parseGigs)));
+    s.results = pages.map((page, i) => ({source: "Songkick", url: SONGKICK[i], reasons: page.reasons}));
+    const found = pages.flatMap(page => page.all);
+    if (found.length) { live = found; checked = Date.now(); s.gigs = {made: checked, shows: found}; }
+  }
+  if (live.length) showGigs(index, topGigs(live));
+  s.status = "The 10 biggest upcoming shows in Singapore, soonest first. " +
+    (live.length ? `Checked for new shows ${sgt(checked, {day: "numeric", month: "short"})}, ${clock(checked)}.` : `List from ${GIGS_CHECKED}. Could not check for newer shows.`);
+}
+
+// On the web version, a scheduled job (collect.js) leaves ready-made news in data.json next to this page.
+let hosted = {at: 0, answer: null};
+function hostedNews() {
+  if (!/^https?:$/.test(location.protocol)) return null;
+  if (Date.now() - hosted.at > HOUR / 60) {
+    hosted = {at: Date.now(), answer: fetch("data.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null)};
+  }
+  return hosted.answer;
+}
+const MAX_HOSTED_AGE = 5 * HOUR;  // the job runs every 3 hours; past this, load the news live instead
+
+// Each tab loads the first time it is opened, then again when it is over 30 minutes old or a new day has begun.
+const state = SECTIONS.map(() => ({busy: false, loaded: 0, stories: [], status: "", results: null}));
+function showStatus() {
+  const s = state[active];
+  $("day").textContent = "📰 " + longDay(Date.now());
+  $("status").textContent = s.busy ? `Loading ${SECTIONS[active].name}…` : s.status;
+  $("refresh").disabled = s.busy;
+  showProblem(active);
+}
+async function load(index, fresh) {
+  const s = state[index], section = SECTIONS[index];
+  if (s.busy) return;
+  s.busy = true;
+  if (fresh) for (const [, url, options] of section.feeds) { answers.delete(url); answers.delete(options?.backup); }
+  showStatus();
+  try {
+    if (section.own) {
+      await section.own(index, fresh);
+      s.loaded = Date.now();
+      return;
+    }
+    const ready = (await hostedNews())?.sections?.[section.name];
+    if (!fresh && ready && Date.now() - ready.made < MAX_HOSTED_AGE) {
+      s.stories = ready.stories; s.results = null;
+      show(index, ready);
+      s.status = `Last 24 hours${section.big ? ", biggest first" : ""}. Collected ${clock(ready.made)} Singapore time.`;
+      s.loaded = Date.now();
+      return;
+    }
+    s.results = await Promise.all(section.feeds.map(loadFeed));
+    // SG News and World share feeds from the same two sources, so a story shown in one is left out of the other.
+    const used = section.big ? [] : state.flatMap((other, i) => i !== index && !SECTIONS[i].big ? other.stories : []);
+    const stories = section.big ? pickBiggest(s.results, section) : pick(s.results, used);
+    if (stories.length) {
+      const digest = {made: Date.now(), stories, note: makeNote(s.results, stories, !!section.big)};
+      s.stories = stories; s.digest = digest;
+      show(index, digest); save(index, digest);
+      s.status = `Last 24 hours${section.big ? ", biggest first" : ""}. Updated ${clock(digest.made)} Singapore time.`;
+    } else {
+      const old = [saved(index), ready].filter(Boolean).sort((a, b) => b.made - a.made)[0];
+      if (old) show(index, old);
+      s.status = (blocked
+        ? "This app's preview blocks the internet. Download this file, then open it in Chrome."
+        : "Could not load any news. If this is a preview inside another app, open the file in Chrome instead.") +
+        (old ? ` Showing the copy saved ${sgt(old.made, {day: "numeric", month: "short"})}, ${clock(old.made)}.` : "");
+    }
+    s.loaded = Date.now();
+  } finally {
+    s.busy = false;
+    showStatus();
+  }
+}
+function loadIfOld(index) {
+  const {loaded} = state[index];
+  if (longDay(loaded) !== longDay(Date.now()) || Date.now() - loaded > HOUR / 2) load(index);
+}
+
+function choose(index, focus) {
+  active = index;
+  SECTIONS.forEach((_, i) => {
+    $("tab-" + i).setAttribute("aria-selected", i === index);
+    $("tab-" + i).tabIndex = i === index ? 0 : -1;
+    $("panel-" + i).hidden = i !== index;
+  });
+  if (focus) $("tab-" + index).focus();
+  scrollTo(0, 0);
+  $("tab-" + index).scrollIntoView({inline: "center", block: "nearest"});
+  showStatus();
+  loadIfOld(index);
+  enrich();
+}
+SECTIONS.forEach(({icon, name}, i) => {
+  const tab = el("button"), panel = el("section");
+  tab.type = "button"; tab.id = "tab-" + i;
+  tab.setAttribute("role", "tab"); tab.setAttribute("aria-controls", "panel-" + i);
+  tab.append(el("span", `${i + 1}.`), ` ${icon} ${name}`);
+  tab.onclick = () => choose(i);
+  tab.onkeydown = e => {
+    const step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+    if (step) choose((i + step + SECTIONS.length) % SECTIONS.length, true);
+  };
+  panel.id = "panel-" + i;
+  panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", tab.id);
+  $("tabs").append(tab); $("panels").append(panel);
+});
+$("refresh").onclick = () => load(active, true);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { showStatus(); loadIfOld(active); } });
+if (!window.COLLECTING) choose(0);  // collect.js runs the tabs itself
+</script>
+</body>
+</html>

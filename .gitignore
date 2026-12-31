@@ -1,0 +1,6 @@
+node_modules/
+site/
+digests/
+digest.log
+*.zip
+__pycache__/
