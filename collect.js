@@ -39,7 +39,51 @@ async function collect(prepare = async () => {}) {
   }
 }
 
+// Checks the hand-kept concert and event lists, so a bad edit stops here and the published page stays as it was.
+async function checkLists() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => { window.COLLECTING = true; });
+    await page.goto("file://" + path.join(__dirname, "news.html"));
+    return await page.evaluate(() => {
+      const problems = [], isDay = day => /^\d{4}-\d\d-\d\d$/.test(day) && !isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+      const isLink = link => { try { return new URL(link).protocol === "https:"; } catch { return false; } };
+      const seen = new Set();
+      const check = (name, tests) => {
+        for (const [what, ok] of Object.entries(tests)) if (!ok) problems.push(`${name || "(no name)"}: ${what}`);
+      };
+      for (const e of EVENTS) {
+        check(e.name, {
+          "needs a name and icon": e.name && e.icon, "is listed twice": !seen.has(e.name),
+          "has a bad date": e.runs?.length && e.runs.every(([a, b]) => isDay(a) && isDay(b) && a <= b),
+          "needs a place": e.place?.[0], "needs big from 1 to 3": [1, 2, 3].includes(e.big),
+          "has a bad link": isLink(e.info) && (!e.buy || isLink(e.buy[1])),
+        });
+        seen.add(e.name);
+      }
+      for (const g of GIGS) {
+        check(g.artist, {
+          "needs an artist and venue": g.artist && g.venue, "has a bad date": g.nights?.length && g.nights.every(isDay),
+          "has a bad link": isLink(g.buy?.[1]) && (!g.info || isLink(g.info)),
+        });
+      }
+      if (!isDay(EVENTS_CHECKED)) problems.push("EVENTS_CHECKED is not a date");
+      return {problems, events: EVENTS.length, gigs: GIGS.length};
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
+  const lists = await checkLists();
+  console.log(`Lists: ${lists.events} events, ${lists.gigs} concerts.`);
+  if (lists.problems.length) {
+    console.error("Problems in the lists in news.html:\n" + lists.problems.join("\n"));
+    process.exit(1);
+  }
+  if (process.argv.includes("--check")) return;
   const {data, report} = await collect();
   console.log(report.join("\n"));
   if (!Object.keys(data.sections).length) {
@@ -55,5 +99,5 @@ async function main() {
   console.log(`Saved ${Object.keys(data.sections).length} news tabs.`);
 }
 
-module.exports = {collect};
+module.exports = {collect, checkLists};
 if (require.main === module) main();

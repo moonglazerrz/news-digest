@@ -91,7 +91,7 @@ const SOURCES = {
 };
 const CNA_FEED = "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=";
 const CNBC_FEED = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=";
-const googleNews = site => `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${site} when:1d`)}&hl=en-SG&gl=SG&ceid=SG:en`;
+const googleNews = site => `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${site} when:3d`)}&hl=en-SG&gl=SG&ceid=SG:en`;
 const MOTHERSHIP = "https://mothership.sg/feed/";
 // AsiaOne and CNA Lifestyle have no feed of their own that we know of, so read the public section page instead.
 //   page: what a story's address looks like on that page    backup: used if the page cannot be read
@@ -102,6 +102,7 @@ const LIFESTYLE = /\b(food|eat\w*|restaurants?|cafes?|hawkers?|stalls?|buffets?|
 const SINGAPORE = /\b(singapore\w*|s'?pore\w*|s’pore\w*|sg|mediacorp|getai|hdb|orchard|sentosa|jurong|tampines|toa payoh|jj lin|stefanie sun|fann wong|christopher lee|zoe tay|jeanette aw|rebecca lim|mark lee|jack neo|chantalle ng|desmond tan|joanne peh|qi yuwu|felicia chin|romeo tan|tay ping hui|dennis chew|gurmit singh|fandi|ben yeo|tosh zhang|xiaxue|night owl cinematics|tosh rock|kit chan|a-do|taufik batisah|nathan hartono|benjamin kheng|iman fandi)\b/i;
 const GRIM = /\b(murder\w*|rap(?:e|ed|ist)|sexual\w*|molest\w*|suicide|stabb\w*|crash\w*|jail\w*|killed|kills|police|arrest\w*|court|accident|fire|scam\w*|war|missile\w*)\b/i;
 // Sections with "big" rank the biggest stories first; the others split evenly between their sources, newest first.
+//   days: how far back to look (1 if not given)
 //   big: topics that count as major news    only: a story must mention this    skip: never show these
 const SECTIONS = [
   {icon: "🇸🇬", name: "SG News", feeds: [["CNA", CNA_FEED + "10416"], ["The Straits Times", "https://www.straitstimes.com/news/singapore/rss.xml"]]},
@@ -127,11 +128,11 @@ const SECTIONS = [
     ],
     big: /\b(apple|google|alphabet|microsoft|amazon|meta|nvidia|openai|anthropic|tesla|spacex|tiktok|samsung|tsmc|intel|ai|chips?|breach|hack\w*|outage|antitrust|ban\w*|lawsuit|layoffs?|acqui\w+|ipo|billion|trillion|launch\w*)\b/gi,
     skip: /\b(coupons?|promo codes?|gift guide|% off|best .*deals|deals of|buying guide)\b|^(the )?(\d+ )?best\b|\breview( \(20\d\d\))?:|^review\b/i},
-  {icon: "🇸🇬", name: "SG Gossip", singapore: true, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
+  {icon: "🇸🇬", name: "SG Gossip", singapore: true, days: 3, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
     big: /\b(mediacorp|star awards|jj lin|stefanie sun|fann wong|zoe tay|jeanette aw|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
-  {icon: "🌟", name: "World Gossip", singapore: false, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
+  {icon: "🌟", name: "World Gossip", singapore: false, days: 3, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), ["Mothership", MOTHERSHIP, {only: GOSSIP, backup: googleNews("mothership.sg"), backupOnly: GOSSIP}]],
     big: /\b(blackpink|bts|taylor swift|jay chou|hollywood|netflix|oscars?|grammys?|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
-  {icon: "🎭", name: "Lifestyle", skip: GRIM, feeds: [
+  {icon: "🎭", name: "Lifestyle", days: 3, skip: GRIM, feeds: [
       ["CNA Lifestyle", CNA_FEED.replace("&category=", ""), {link: /\/\/cnalifestyle\./}],
       ["CNA Lifestyle", "https://cnalifestyle.channelnewsasia.com/", {page: /^\/[a-z-]+\/[a-z0-9-]+-\d{5,}\/?$/, backup: googleNews("cnalifestyle.channelnewsasia.com")}],
       asiaOne("lifestyle", LIFESTYLE),
@@ -369,7 +370,7 @@ async function race(url, parse) {
     stop.abort();
   }
 }
-const isRecent = s => s.time >= Date.now() - 24 * HOUR && s.time <= Date.now() + HOUR / 6;
+const isRecent = (s, days = 1) => s.time >= Date.now() - days * 24 * HOUR && s.time <= Date.now() + HOUR / 6;
 
 // Some tabs share a feed, so keep each answer for 10 minutes.
 const answers = new Map();
@@ -380,7 +381,8 @@ function readOnce(url, read) {
   answers.set(url, {at: Date.now(), answer});
   return answer;
 }
-async function loadFeed([source, url, options = {}]) {
+const span = (days = 1) => days === 1 ? "24 hours" : `${days} days`;
+async function loadFeed([source, url, options = {}], days) {
   let {all, reasons} = await readOnce(url, async () => {
     if (!options.page) {
       const got = await race(url, body => parseFeed(body, source));
@@ -393,16 +395,16 @@ async function loadFeed([source, url, options = {}]) {
   });
   if (options.link) all = all.filter(s => options.link.test(s.link));
   if (options.only) all = all.filter(s => options.only.test(s.title + " " + s.summary));
-  let recent = all.filter(isRecent);
+  let recent = all.filter(s => isRecent(s, days));
   if (!recent.length && options.backup) {
     const backup = await readOnce(options.backup, () => race(options.backup, body => parseFeed(body, source)));
-    recent = backup.all.filter(s => isRecent(s) && (!options.backupOnly || options.backupOnly.test(s.title)));
+    recent = backup.all.filter(s => isRecent(s, days) && (!options.backupOnly || options.backupOnly.test(s.title)));
     recent.forEach((s, i) => { s.place = i; });
     if (recent.length) reasons = [];
     else if (reasons.length) reasons = [...reasons, ...backup.reasons];  // no reasons: the source works, it just has nothing new
   }
   recent = recent.map(s => ({...s})).sort((a, b) => b.time - a.time);
-  return {source, url, recent, reasons, error: recent.length ? "" : reasons.length ? "could not be loaded" : "had nothing for this tab from the last 24 hours"};
+  return {source, url, recent, reasons, error: recent.length ? "" : reasons.length ? "could not be loaded" : `had nothing for this tab from the last ${span(days)}`};
 }
 
 const words = title => new Set((title.toLowerCase().replace(/['’]s\b/g, "").match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)));
@@ -437,7 +439,7 @@ function pickBiggest(results, section) {
   const ranked = groups.map(group => {
     const lead = group[0], sources = [...new Set(group.map(s => s.source))];
     const topics = new Set((lead.title.match(section.big) || []).map(w => w.toLowerCase())).size;
-    const score = 3 * (sources.length - 1) + 2 * (1 - (Date.now() - lead.time) / (24 * HOUR)) +
+    const score = 3 * (sources.length - 1) + 2 * (1 - (Date.now() - lead.time) / ((section.days || 1) * 24 * HOUR)) +
       1.5 * Math.max(0, 1 - Math.min(...group.map(s => s.place)) / 10) + 0.8 * Math.min(topics, 3);
     const {words: _, ...story} = lead;
     return {...story, image: lead.image || group.find(s => s.image)?.image || "", also: sources.filter(x => x !== lead.source), score};
@@ -926,11 +928,11 @@ async function load(index, fresh) {
     if (!fresh && ready && Date.now() - ready.made < MAX_HOSTED_AGE) {
       s.stories = ready.stories; s.results = null;
       show(index, ready);
-      s.status = `Last 24 hours${section.big ? ", biggest first" : ""}. Collected ${clock(ready.made)} Singapore time.`;
+      s.status = `Last ${span(section.days)}${section.big ? ", biggest first" : ""}. Collected ${clock(ready.made)} Singapore time.`;
       s.loaded = Date.now();
       return;
     }
-    s.results = await Promise.all(section.feeds.map(loadFeed));
+    s.results = await Promise.all(section.feeds.map(feed => loadFeed(feed, section.days)));
     // SG News and World share feeds from the same two sources, so a story shown in one is left out of the other.
     const used = section.big ? [] : state.flatMap((other, i) => i !== index && !SECTIONS[i].big ? other.stories : []);
     const stories = section.big ? pickBiggest(s.results, section) : pick(s.results, used);
@@ -938,7 +940,7 @@ async function load(index, fresh) {
       const digest = {made: Date.now(), stories, note: makeNote(s.results, stories, !!section.big)};
       s.stories = stories; s.digest = digest;
       show(index, digest); save(index, digest);
-      s.status = `Last 24 hours${section.big ? ", biggest first" : ""}. Updated ${clock(digest.made)} Singapore time.`;
+      s.status = `Last ${span(section.days)}${section.big ? ", biggest first" : ""}. Updated ${clock(digest.made)} Singapore time.`;
     } else {
       const old = [saved(index), ready].filter(Boolean).sort((a, b) => b.made - a.made)[0];
       if (old) show(index, old);
