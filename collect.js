@@ -54,6 +54,9 @@ async function collect(prepare = async () => {}, before = null) {
           report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? (r.links ? ` of ${r.total} read, ${r.links} links` : "") : " " + (r.reasons.join("; ") || `${r.error}; ${r.links ? `${r.links} links, ` : ""}${r.total} stories read, newest ${r.newest ? new Date(r.newest).toISOString().slice(0, 16) : `undated (${r.rawDate || "no date given"})`}`)}`);
         }
       }
+      // Some sites only let this job in now and then, so a picture found last time is used again.
+      const known = new Map(Object.values(before?.sections || {}).flatMap(s => s.stories).filter(s => s.image && !s.credit && realPhoto(s.image, s)).map(s => [s.link, s.image]));
+      for (const {stories} of Object.values(data.sections)) for (const s of stories) s.image ||= known.get(s.link) || "";
       return {data, report};
     }, before);
     const pictures = await page.evaluate(findPhotos, found.data);
