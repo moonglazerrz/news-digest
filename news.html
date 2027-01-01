@@ -611,18 +611,32 @@ function readArticle(body, story) {
 }
 
 const PAGE_ROUTES = [ROUTES[0], ROUTES[1], ROUTES[2], url => "https://api.microlink.io/?url=" + encodeURIComponent(url)];
-const routeScore = {};  // publisher -> how each route has done, so failing ones are dropped quickly
+const routeScore = {};  // publisher -> how each route has done, so the best one goes first
+const REST = 45000;  // a helper that failed twice is often just busy, so it gets a short rest and then another chance
+async function readVia(i, story) {
+  const reply = await fetch(PAGE_ROUTES[i](story.link), {signal: AbortSignal.timeout(12000), credentials: "omit"});
+  if (!reply.ok) throw new Error("HTTP " + reply.status);
+  return readArticle(await reply.text(), story);
+}
+// For a story someone just opened: ask every helper at once. The first answer with key points wins, otherwise any answer.
+async function fetchNow(story) {
+  const asked = PAGE_ROUTES.slice(1).map((_, i) => readVia(i + 1, story));
+  const withPoints = asked.map(answer => answer.then(a => a.points.length ? a : Promise.reject(new Error("no key points"))));
+  return Promise.any(withPoints).catch(() => Promise.any(asked)).catch(() => null);
+}
 async function fetchArticle(story) {
-  const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0);
-  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2 || PAGE_ROUTES.length === 1).sort((a, b) => scores[b] - scores[a] || a - b);
+  const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0), rest = scores.rest ||= [];
+  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2 || Date.now() > rest[i] || PAGE_ROUTES.length === 1).sort((a, b) => scores[b] - scores[a] || a - b);
   for (const i of order) {
     try {
-      const reply = await fetch(PAGE_ROUTES[i](story.link), {signal: AbortSignal.timeout(12000), credentials: "omit"});
-      if (!reply.ok) throw new Error("HTTP " + reply.status);
-      const article = readArticle(await reply.text(), story);
-      scores[i] = Math.min(scores[i] + 1, 3);
+      const article = await readVia(i, story);
+      scores[i] = Math.min(Math.max(scores[i], 0) + 1, 3);
       return article;
-    } catch { scores[i]--; }
+    } catch (error) {
+      scores[i] = Math.max(scores[i] - 1, -2);
+      rest[i] = i ? Date.now() + REST : Infinity;  // a site that blocks direct reading will not change its mind
+      story.problem = error.message;
+    }
   }
   return null;
 }
@@ -643,6 +657,7 @@ const EMOJIS = [
   ["🕯️", "dead|dies?|died|deaths?|killed|killing|funeral|mourn\\w*|victims?|bodies"],
   ["⚔️", "wars?|troops|military|missiles?|army|airstrikes?|ceasefire|soldiers?|drones?|defence|attacks?|rebels?"],
   ["🚨", "police|arrest\\w*|crimes?|criminal|scams?|scammers?|theft|stolen|murder|drugs?|smuggl\\w*|suspects?|shooting"],
+  ["🕵️", "spy|spies|spying|espionage|undercover|sensitive information|intelligence agenc\\w*"],
   ["⚖️", "courts?|judges?|jail\\w*|trial(?! runs?)|sentenced?|charged|lawyers?|lawsuit|convicted|prosecutors?|laws?|legal|ruling|licen[cs]\\w*|regulat\\w*"],
   ["🔥", "fires?|blaze|explosions?|wildfires?|burn(?:ed|ing|t)?"],
   ["🌊", "floods?|flooding|tsunami|earthquakes?|quake|landslides?|cyclone|typhoon|hurricane"],
@@ -672,7 +687,7 @@ const EMOJIS = [
   ["🍜", "food|restaurants?|hawkers?|eat\\w*|meals?|chefs?|coffee|dining|cafes?"],
   ["💍", "weddings?|married|marr(?:y|ies|iage)|weds|engaged|propos(?:al|ed)"],
   ["💔", "divorc\\w*|split|break-?up|breakup|affair|cheat\\w*"],
-  ["💕", "dating|romance|couple|girlfriend|boyfriend|relationship"],
+  ["💕", "dating|romance|couple|girlfriend|boyfriend"],
   ["👶", "pregnan\\w*|newborn|bab(?:y|ies)"],
   ["🎤", "concerts?|singers?|songs?|albums?|k-?pop|tour"],
   ["🌟", "celebrit\\w*|stars?|idols?|fans?|fame|influencers?"],
@@ -698,8 +713,8 @@ function emojiFor(text, used, fallback) {
   used.add(best);
   return best;
 }
-function emojiLine(node, text, used, fallback) {
-  const icon = el("span", emojiFor(text, used, fallback));
+function emojiLine(node, text, used, fallback, title = "") {  // the headline counts double: it says what the story is about
+  const icon = el("span", emojiFor(`${title} ${title} ${text}`, used, fallback));
   icon.setAttribute("aria-hidden", "true");
   node.classList.add("line");
   node.replaceChildren(icon, el("span", text));
@@ -710,10 +725,15 @@ const queues = SECTIONS.map(() => []);
 let active = 0, working = 0, compact = false;
 function enrich() {  // two at a time, and only for the tab being read
   while (working < 2 && queues[active].length) {
-    const {story, card, done = fill} = queues[active].shift();
+    const job = queues[active].shift(), {story, card, done = fill} = job, queue = queues[active];
     working++;
     fetchArticle(story).then(article => {
       if (article) remember(story.link, article);
+      else if (done === fill && !job.again && !window.COLLECTING) {  // try once more after the helpers have rested
+        job.again = true;
+        setTimeout(() => { if (card.isConnected && queues.includes(queue)) { queue.push(job); enrich(); } }, REST + 1000);
+        return;
+      }
       done(card, story, article);
     }).finally(() => { working--; enrich(); });
   }
@@ -766,12 +786,12 @@ function fill(card, story, article) {
   const short = card.querySelector(".short"), full = card.querySelector(".full"), used = new Set();
   const about = noDateline(article?.about.length > story.summary.length ? shorten(article.about) : story.summary);
   const line = concise(story.summary || about, story.title) || "Open the story to read it.";
-  emojiLine(short, line, used, "📝");
+  emojiLine(short, line, used, "📝", story.title);
   card.querySelector(".poster").textContent = short.firstChild.textContent;
   const longer = about.length > line.length + 15;
   card.classList.toggle("longer", longer);
   full.hidden = !longer;
-  if (longer) { used.clear(); emojiLine(full, about, used, "📝"); }
+  if (longer) { used.clear(); emojiLine(full, about, used, "📝", story.title); }
   if (article?.points.length && !card.querySelector("ul")) {
     const list = el("ul");
     list.append(...article.points.filter(balanced).map(point => emojiLine(el("li"), noDateline(point), used, "🔹")));
@@ -804,6 +824,7 @@ function show(index, {stories, note}) {
     if (s.also?.length) meta.before(el("div", `🔥 Big story: also in ${s.also.join(", ")}`, "also"));
     card.append(poster, body);
     if (compact) card.tabIndex = 0;
+    cardStory.set(card, s);
     const known = articles[s.link];
     if (known || isGoogle(s.link)) fill(card, s, known || null);
     else {
@@ -1142,10 +1163,33 @@ $("refresh").onclick = () => load(active, true);
 
 // "More news": a compact list of small pictures and headlines. Tapping a card opens or closes it.
 const VIEW_KEY = "news-compact";
+const cardStory = new WeakMap();
+async function loadMore(card) {  // opened before its story page was read: get it now
+  const story = cardStory.get(card), known = articles[story?.link];
+  if (!story || isGoogle(story.link) || known?.points.length || card.dataset.loading) return;
+  card.dataset.loading = "1";
+  const bar = card.querySelector(".more .buttons");
+  card.querySelector(".wait")?.remove();
+  const wait = el("p", "Loading more…", "wait");
+  bar.before(wait);
+  const article = await fetchNow(story);
+  delete card.dataset.loading;
+  wait.remove();
+  if (article) {
+    if (!article.image && known?.image) article.image = known.image;
+    remember(story.link, article);
+    fill(card, story, article);
+  }
+  if (!card.querySelector(".more ul") && !card.classList.contains("longer")) {
+    card.querySelector(".wait")?.remove();
+    bar.before(el("p", "Could not load more here right now. Tap below to read it on the publisher's site.", "wait"));
+  }
+}
 function openCard(card, open) {
   card.classList.toggle("open", open);
   const toggle = card.querySelector(".toggle");
   if (!toggle) return;
+  if (open) loadMore(card);
   toggle.textContent = open ? "▴ Show less" : "▾ Show more";
   toggle.setAttribute("aria-expanded", open);
 }

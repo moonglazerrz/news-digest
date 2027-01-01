@@ -126,7 +126,7 @@ module.exports = async function findPhotos(data) {
       if (!isGoogle(story.link)) {
         const article = await fetchArticle(story), src = article && realPhoto(article.image, story);
         if (src && await works(src)) found = {src};
-        else why += !article ? ", story page could not be read" : !article.image ? ", none on the story page" : `, ${plain.has(src) || !src ? "logo" : "unusable"} on the story page: ${article.image}`;
+        else why += !article ? `, story page could not be read (${story.problem || "no reason given"})` : !article.image ? ", none on the story page" : `, ${plain.has(src) || !src ? "logo" : "unusable"} on the story page: ${article.image}`;
       }
       found ||= await filePhoto(story).catch(() => undefined);
       stories.push({link: story.link, src: found?.src || "", credit: found?.credit});
