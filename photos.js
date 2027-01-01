@@ -1,5 +1,6 @@
 // Finds pictures for concerts, events and any story without one. collect.js runs this inside news.html,
-// so it can use that page's functions and lists. Only picture addresses are kept, and each one is opened first to check it.
+// so it can use that page's functions and lists. Pictures are kept as addresses only, and each one is opened first to check it.
+// It also picks up to 3 key sentences per story, so "Show more" works at once.
 module.exports = async function findPhotos(data) {
   const report = [], photos = {}, started = Date.now(), LIMIT = 150000;
   const timeLeft = () => Date.now() - started < LIMIT;
@@ -115,16 +116,26 @@ module.exports = async function findPhotos(data) {
       }
     }
   }
-  const stories = [], without = [];
+  const readTwice = async story => await fetchArticle(story) || (await new Promise(next => setTimeout(next, 3000)), await fetchArticle(story));
+  const stories = [], without = [], points = [], dry = [];
   const all = Object.values(data.sections).flatMap(s => s.stories), shared = src => all.some((s, i) => s.image === src && all.findIndex(t => t.image === src) !== i && s.link !== all.find(t => t.image === src).link);
   for (const story of new Map(all.map(s => [s.link, s])).values()) {
     jobs.push(async () => {
       if (!timeLeft()) return;
+      // Up to 3 key sentences, always shown with the publisher's name and a link to the story.
+      let article = articles[story.link];
+      if (!story.points?.length && !isGoogle(story.link)) {
+        if (!article?.points?.length) article = await readTwice(story) || article;
+        const found = (article?.points || []).filter(balanced).slice(0, 3);
+        if (found.length) points.push({link: story.link, points: found});
+        else dry.push(`NO MORE   ${story.source}: ${story.title.slice(0, 60)}: ${article ? "no clear key points" : story.problem || "no reason given"}`);
+      }
       // A picture this job cannot open may still open for a reader, so a feed's picture only goes if it is really a logo.
       if (story.image && !shared(story.image) && (await works(story.image) || !plain.has(story.image))) return;
       let why = story.image ? "feed picture is a logo" : "no picture in the feed", found;
       if (!isGoogle(story.link)) {
-        const article = await fetchArticle(story), src = article && realPhoto(article.image, story);
+        article ||= isGoogle(story.link) ? null : await fetchArticle(story);
+        const src = article && realPhoto(article.image, story);
         if (src && await works(src)) found = {src};
         else why += !article ? `, story page could not be read (${story.problem || "no reason given"})` : !article.image ? ", none on the story page" : `, ${plain.has(src) || !src ? "logo" : "unusable"} on the story page: ${article.image}`;
       }
@@ -136,8 +147,9 @@ module.exports = async function findPhotos(data) {
   const worker = async () => { for (let job; (job = jobs.shift());) await job(); };
   await Promise.all([1, 2, 3, 4, 5].map(worker));
   report.sort();
-  report.push(...without.sort());
+  report.push(...without.sort(), ...dry.sort());
+  report.push(`Key points: found for ${points.length} stories, missing for ${dry.length}.`);
   const count = kind => without.filter(line => line.startsWith(kind)).length;
   report.push(`Story pictures: ${all.length} stories. From story pages: ${count("PAGE")}. File photos: ${count("FILE")}. None: ${count("NO PIC")}.`);
-  return {photos, stories, report};
+  return {photos, stories, points, report};
 };

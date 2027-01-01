@@ -51,13 +51,14 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .compact ol>li>:not(.open) .when{margin:0;font-size:.88rem}
 .compact ol>li>.open{display:block}
 @media(min-width:700px){.compact main{max-width:1120px}.compact ol{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.compact ol>li{margin:0}}
-.news{cursor:pointer}
+.news.ready{cursor:pointer}
 .seeking:not(.has-photo)>.poster{align-content:center}
 .seeking:not(.has-photo)>.poster::after{content:"Finding the photo…";font-size:.82rem;font-weight:400;opacity:.85}
 .compact .seeking>.poster::after{display:none}
 .news>.poster{font-size:2.8rem}
 @media(max-width:699px){.news>.poster{aspect-ratio:16/5}}
-.news:not(.open) .more,.news.open.longer .short{display:none}
+.news.ready:not(.open) .more,.news.open.longer .short,.news:not(.ready) .toggle,.news:not(.open) .wait{display:none}
+.news:not(.ready) .more .buttons{margin:10px 0 12px}
 .news .more .buttons{margin:4px 0 12px}
 .toggle{display:block;width:100%;margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--link);font-size:.92rem;font-weight:600;min-height:44px;padding:8px 0 0}
 .compact .news:not(.open)>.poster{font-size:1.9rem}
@@ -833,12 +834,13 @@ function fill(card, story, article) {
   card.classList.toggle("longer", longer);
   full.hidden = !longer;
   if (longer) { used.clear(); emojiLine(full, about, used, "📝", story.title); }
-  const points = article?.points.length ? article.points : story.points;
+  const points = story.points?.length ? story.points : article?.points;
   if (points?.length && !card.querySelector("ul")) {
     const list = el("ul");
     list.append(...points.filter(balanced).map(point => emojiLine(el("li"), noDateline(point), used, "🔹")));
     full.after(list);
   }
+  card.classList.toggle("ready", longer || !!card.querySelector(".more ul"));
 }
 
 function el(tag, text, className) {
@@ -871,9 +873,10 @@ function show(index, {stories, note}) {
     if (compact) card.tabIndex = 0;
     cardStory.set(card, s);
     const known = articles[s.link];
-    if (known || isGoogle(s.link)) fill(card, s, known || null);
+    const complete = s.points?.length && realPhoto(s.image, s);
+    if (known || complete || isGoogle(s.link)) fill(card, s, known || null);
     else {
-      bar.before(el("p", "Loading more…", "wait"));
+      if (!s.points?.length) bar.before(el("p", "Loading more…", "wait"));
       queued.add(card);
       card.classList.add("seeking");
       fill(card, s, null);
@@ -1226,7 +1229,7 @@ async function loadMore(card) {  // opened before its story page was read: get i
   });
   delete card.dataset.loading;
   card.querySelectorAll(".wait").forEach(node => node.remove());
-  if (!card.querySelector(".more ul")) bar.before(el("p", "The key points could not be loaded right now. Tap below for the full story.", "wait"));
+
 }
 function openCard(card, open) {
   card.classList.toggle("open", open);
@@ -1248,7 +1251,7 @@ $("view").onclick = () => {
   try { localStorage.setItem(VIEW_KEY, compact ? "1" : ""); } catch {}
 };
 $("panels").addEventListener("click", event => {
-  const card = event.target.closest(compact ? ".card" : ".news");
+  const card = event.target.closest(compact ? ".card" : ".news.ready");
   if (!card || event.target.closest("a") || String(getSelection())) return;
   openCard(card, !card.classList.contains("open"));
 });

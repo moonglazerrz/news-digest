@@ -1,7 +1,7 @@
 // Collects the news into site/ for the web version. Run by .github/workflows/news.yml.
 // It opens news.html in a browser and uses that page's own code, so both always follow the same rules.
-// Only headlines, short summaries, links and picture addresses are saved, plus up to 3 key sentences
-// when the publisher's own feed includes them. Nothing is saved from the article pages themselves.
+// Saved per story: headline, short summary, link, picture address and up to 3 key sentences.
+// The rest of an article is never saved. The page always names the publisher and links to the story.
 const fs = require("fs");
 const path = require("path");
 const {chromium} = require("playwright");
@@ -56,13 +56,20 @@ async function collect(prepare = async () => {}, before = null) {
       }
       // Some sites only let this job in now and then, so a picture found last time is used again.
       const known = new Map(Object.values(before?.sections || {}).flatMap(s => s.stories).filter(s => s.image && !s.credit && realPhoto(s.image, s)).map(s => [s.link, s.image]));
-      for (const {stories} of Object.values(data.sections)) for (const s of stories) s.image ||= known.get(s.link) || "";
+      const points = new Map(Object.values(before?.sections || {}).flatMap(s => s.stories).filter(s => s.points?.length).map(s => [s.link, s.points.slice(0, 3)]));
+      for (const {stories} of Object.values(data.sections)) for (const s of stories) {
+        s.image ||= known.get(s.link) || "";
+        if (!s.points?.length) s.points = points.get(s.link) || [];
+      }
       return {data, report};
     }, before);
     const pictures = await page.evaluate(findPhotos, found.data);
     found.data.photos = pictures.photos;
     for (const {link, src, credit} of pictures.stories) {
       for (const {stories} of Object.values(found.data.sections)) for (const s of stories) if (s.link === link) Object.assign(s, {image: src, credit});
+    }
+    for (const {link, points} of pictures.points) {
+      for (const {stories} of Object.values(found.data.sections)) for (const s of stories) if (s.link === link) s.points = points;
     }
     found.report.push(...pictures.report);
     return found;
