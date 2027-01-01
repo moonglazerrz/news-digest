@@ -103,7 +103,7 @@ async function checkLists() {
       for (const g of GIGS) {
         check(g.artist, {
           "needs an artist and venue": g.artist && g.venue, "has a bad date": g.nights?.length && g.nights.every(isDay),
-          "has a bad link": isLink(g.buy?.[1]) && (!g.info || isLink(g.info)),
+          "has a bad link": (g.buy || g.info) && (!g.buy || isLink(g.buy[1])) && (!g.info || isLink(g.info)),
         });
       }
       if (!isDay(EVENTS_CHECKED)) problems.push("EVENTS_CHECKED is not a date");
