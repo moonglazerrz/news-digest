@@ -76,6 +76,19 @@ module.exports = async function findPhotos(data) {
     report.push(`${good.length ? "PHOTO " : "NO PIC"}  ${name}: ${why.join(", ")}`);
   }
 
+  // Gardens by the Bay writes its dates in one clear form, and sometimes extends a show. Its own page beats the list.
+  const dates = {};
+  function readDates(doc, event) {
+    if (event.runs.length !== 1 || !/^https:\/\/www\.gardensbythebay\.com\.sg\/.*\/calendar-of-events\//.test(event.info)) return;
+    const text = doc.body.textContent.replace(/\s+/g, " "), at = text.search(/Date (?:&|and) Time/i), day = "(\\d{1,2} [A-Z][a-z]{2,8} 20\\d\\d)";
+    const found = at >= 0 && text.slice(at, at + 200).match(new RegExp(`${day}\\s*(?:-|–|to)\\s*(?:[A-Z][a-z]{2,8},? )?${day}`));
+    const times = found ? [found[1], found[2]].map(d => Date.parse(d + " 12:00 +0800")) : [], run = times.every(t => t > 0) && times.map(ymd);
+    if (!run?.length || run[0] > run[1]) { report.push(`DATES   ${event.name}: not found on the organiser's page`); return; }
+    const same = run.join() === event.runs[0].join();
+    report.push(`DATES   ${event.name}: ${same ? "correct" : `list says ${event.runs[0].join(" to ")}, organiser says ${run.join(" to ")}, so that is used`}`);
+    dates[event.name] = run;
+  }
+
   const jobs = [], today = ymd(Date.now());
   const top = topGigs(data.gigs?.shows || []);
   for (const gig of [...top, ...GIGS.filter(g => !top.some(t => t.artist === g.artist) && g.nights.at(-1) >= today)]) {
@@ -95,8 +108,9 @@ module.exports = async function findPhotos(data) {
   for (const event of EVENTS.filter(e => e.runs.at(-1)[1] >= today)) {
     jobs.push(() => collectFor(event.name, [
       ["event page", async () => {
-        const page = event.pic || event.info;
-        return picturesOn(await readPage(page), page, event.name, !!event.noPhoto && !event.pic).map(src => ({src}));
+        const page = event.pic || event.info, doc = await readPage(page);
+        if (page === event.info) readDates(doc, event);
+        return picturesOn(doc, page, event.name, !!event.noPhoto && !event.pic).map(src => ({src}));
       }],
       ["venue on Wikipedia", async () => {
         const venue = VENUE_PAGES.find(([pattern]) => pattern.test(event.place.join(" ")));
@@ -151,5 +165,5 @@ module.exports = async function findPhotos(data) {
   report.push(`Key points: found for ${points.length} stories, missing for ${dry.length}.`);
   const count = kind => without.filter(line => line.startsWith(kind)).length;
   report.push(`Story pictures: ${all.length} stories. From story pages: ${count("PAGE")}. File photos: ${count("FILE")}. None: ${count("NO PIC")}.`);
-  return {photos, stories, points, report};
+  return {photos, dates, stories, points, report};
 };
