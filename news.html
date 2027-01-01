@@ -32,10 +32,22 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .finder button{background:var(--link);border-color:var(--link);color:var(--on);font-weight:600}
 .windows:empty{display:none}
 @media(max-width:699px){.kinds,.saved{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px 10px;padding:2px 14px}.kinds>*,.saved>*{flex:none}.kinds::-webkit-scrollbar,.saved::-webkit-scrollbar{display:none}}
+.elsewhere+ol{margin-top:10px}
+.wide{width:100%;font-weight:600;color:var(--link)}
+.calendar{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 10px;max-width:460px}
+.month{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}
+.month button{min-width:46px;font-size:1.3rem;padding:0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.days span{color:var(--muted);font-size:.78rem}
+.days button{display:grid;place-content:center;min-height:46px;padding:0;border-radius:8px;line-height:1.15;font-weight:600}
+.days small{font-size:.68rem;font-weight:400;color:var(--muted);min-height:.8rem}
+.days button:disabled{border-color:transparent;background:none;opacity:.4}
+.days [aria-pressed=true],.days [aria-pressed=true] small{background:var(--link);color:var(--on)}
+.calendar p{margin:8px 0 0}
 .chip{display:inline-flex}
 .chip button:first-child{border-radius:999px 0 0 999px;border-right:0;padding-right:8px}
 .chip button:last-child{border-radius:0 999px 999px 0;min-width:44px;padding:0 10px;color:var(--muted)}
-.elsewhere::before{content:"Look for more:";align-self:center;color:var(--muted);font-size:.9rem}
+#panel-9 .elsewhere::before{content:"Look for more:";align-self:center;color:var(--muted);font-size:.9rem}
 .elsewhere{margin-top:12px}
 .elsewhere a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--link);font-size:.92rem;font-weight:600;text-decoration:none}
 .still{font-size:1.15rem;margin:22px 0 4px}
@@ -1354,55 +1366,122 @@ async function loadSearch(index, fresh) { runSearch(index, fresh); }  // not awa
 
 // ---- Eventbrite ----
 // The list is in eventbrite.json, which eventbrite.js makes once a day.
-const TICKET_KINDS = ["✨ All", "🎉 This Weekend", "😂 Comedy", "🎵 Music", "🍜 Food & Drink", "🎨 Art & Workshops", "💼 Networking", "💻 Tech", "🏃 Fitness", "👨‍👩‍👧 Family", "🆓 Free"];
-const MOST_TICKETS = 30;
-let tickets = [], ticketKind = 2, ticketWords = "";
+// Each kind, and the part of Eventbrite's own address that shows the same thing.
+const TICKET_KINDS = [["✨ All", "events"], ["😂 Comedy", "comedy"], ["🎵 Music", "music"], ["🍜 Food & Drink", "food-and-drink"], ["🎨 Art & Workshops", "art"], ["💼 Networking", "networking"],
+  ["💻 Tech", "technology"], ["🏃 Fitness", "fitness"], ["👨‍👩‍👧 Family", "family"], ["🆓 Free", "free--events"]];
+const TICKET_TIMES = ["🎉 This Weekend", "⏭️ Next Weekend", "📅 Pick dates", "♾️ Any date"];
+const PICK = 2, ANY = 3, MORE_TICKETS = 30, TICKET_KEY = "news-tickets";
+const ticket = {kind: 0, when: 0, ...kept(TICKET_KEY, {}), words: "", limit: MORE_TICKETS, from: "", to: "", month: ""};
+let tickets = [];
 const hour = time => { const [h, m] = (time || "").split(":").map(Number); return Number.isInteger(h) ? `${h % 12 || 12}${m ? "." + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}` : ""; };
-function weekend() {  // the coming Saturday and Sunday, or what is left of this one
-  const today = ymd(Date.now()), day = new Date(today).getUTCDay(), add = days => new Date(Date.parse(today) + days * 24 * HOUR).toISOString().slice(0, 10);
-  return day === 0 ? [today, today] : [add(6 - day), add(7 - day)];
+const addDays = (day, count) => new Date(Date.parse(day) + count * 24 * HOUR).toISOString().slice(0, 10);
+// A party that ends at 3am belongs to the night it began, not to the next day.
+const lastDay = e => e.end > e.start && (e.endTime || "24") <= "06:00" ? addDays(e.end, -1) : e.end;
+// A course listed as running for months is not on every day, so it only shows under "Any date".
+const isOn = (e, from, to) => e.start <= to && lastDay(e) >= from && Date.parse(e.end) - Date.parse(e.start) <= 14 * 24 * HOUR;
+function weekend(ahead) {  // Saturday and Sunday, or what is left of this one
+  const today = ymd(Date.now()), day = new Date(today).getUTCDay(), saturday = addDays(today, (day === 0 ? -1 : 6 - day) + 7 * ahead);
+  return [saturday < today ? today : saturday, addDays(saturday, 1)];
 }
-function findTickets() {
-  const today = ymd(Date.now()), kind = TICKET_KINDS[ticketKind].replace(/^\S+ /, ""), [from, to] = weekend(), matches = ticketWords.trim() ? matcher(ticketWords) : null;
-  return tickets.filter(e => e.end >= today && (matches ? matches(`${e.name} ${e.about} ${e.venue} ${e.kinds.join(" ")}`) :
-    kind === "All" ? true : kind === "This Weekend" ? e.start <= to && e.end >= from : e.kinds.includes(kind)))
+function ticketDates() {
+  if (ticket.when === ANY) return null;
+  return ticket.when === PICK ? ticket.from ? [ticket.from, ticket.to] : null : weekend(ticket.when);
+}
+function findTickets(dates) {  // typed words look through every kind
+  const today = ymd(Date.now()), kind = TICKET_KINDS[ticket.kind][0].replace(/^\S+ /, ""), matches = ticket.words.trim() ? matcher(ticket.words) : null;
+  return tickets.filter(e => lastDay(e) >= today && (!dates || isOn(e, ...dates)) &&
+    (matches ? matches(`${e.name} ${e.about} ${e.venue} ${e.kinds.join(" ")}`) : kind === "All" || e.kinds.includes(kind)))
     .sort((a, b) => (a.start < today) - (b.start < today) || a.start.localeCompare(b.start) || (a.time || "").localeCompare(b.time || ""));  // long-running ones last
+}
+function calendar(index) {
+  const today = ymd(Date.now()), last = addDays(today, 120), month = ticket.month ||= (ticket.from || today).slice(0, 7);
+  const box = el("div", "", "calendar"), top = el("div", "", "month"), days = el("div", "", "days"), first = month + "-01";
+  const move = (label, name, count) => {
+    const button = el("button", label), there = new Date(first);
+    there.setUTCMonth(there.getUTCMonth() + count);
+    const to = there.toISOString().slice(0, 7);
+    button.type = "button"; button.setAttribute("aria-label", name);
+    button.disabled = to < today.slice(0, 7) || to > last.slice(0, 7);
+    button.onclick = () => { ticket.month = to; showTickets(index); $("panel-" + index).querySelector(`[aria-label="${name}"]`).focus(); };
+    return button;
+  };
+  top.append(move("‹", "Earlier month", -1), el("strong", sgt(noon(first), {month: "long", year: "numeric"})), move("›", "Later month", 1));
+  days.append(...["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(name => el("span", name)));
+  const all = findTickets(null);
+  for (let day = first; day.startsWith(month); day = addDays(day, 1)) {
+    const count = day < today ? 0 : all.filter(e => isOn(e, day, day)).length, button = el("button", String(Number(day.slice(8))));
+    button.type = "button"; button.dataset.day = day; button.disabled = day < today || day > last;
+    button.append(el("small", count ? String(count) : ""));
+    button.setAttribute("aria-label", `${niceDay(day)}, ${count} event${count === 1 ? "" : "s"}`);
+    button.setAttribute("aria-pressed", !!ticket.from && day >= ticket.from && day <= ticket.to);
+    if (day === first) button.style.gridColumnStart = (new Date(day).getUTCDay() + 6) % 7 + 1;
+    button.onclick = () => {  // one day first, then a later day makes it a range
+      if (ticket.from && ticket.from === ticket.to && day > ticket.from) ticket.to = day; else ticket.from = ticket.to = day;
+      ticket.limit = MORE_TICKETS;
+      showTickets(index);
+      $("panel-" + index).querySelector(`[data-day="${day}"]`).focus();
+    };
+    days.append(button);
+  }
+  box.append(top, days, el("p", !ticket.from ? "Tap a day. The small number shows how many events are in my list." : ticket.from === ticket.to ? "Tap a later day to add the days in between." : "Tap any day to start again.", "window-dates"));
+  return box;
 }
 function showTickets(index) {
   const panel = $("panel-" + index), today = ymd(Date.now());
   if (!panel.querySelector(".finder")) {
     const form = el("form", "", "finder"), box = el("input");
     box.type = "search"; box.maxLength = 60; box.placeholder = "Find an event, like jazz"; box.enterKeyHint = "search"; box.setAttribute("aria-label", "Find an event");
-    box.oninput = () => { ticketWords = box.value; showTickets(index); };
+    box.oninput = () => { ticket.words = box.value; ticket.limit = MORE_TICKETS; showTickets(index); };
     form.onsubmit = event => { event.preventDefault(); box.blur(); };
     form.append(box);
-    panel.replaceChildren(form, el("div", "", "windows kinds"), el("div", "", "results"));
+    panel.replaceChildren(form, el("div", "", "windows kinds times"), el("div", "", "dates"), el("div", "", "windows kinds types"), el("div", "", "results"));
   }
-  panel.querySelector(".windows").replaceChildren(...TICKET_KINDS.map((label, i) => {
+  const choices = (place, labels, chosen, pick) => panel.querySelector(place).replaceChildren(...labels.map((label, i) => {
     const button = el("button", label);
-    button.type = "button"; button.setAttribute("aria-pressed", !ticketWords.trim() && i === ticketKind);
-    button.onclick = () => { ticketKind = i; ticketWords = panel.querySelector("input").value = ""; showTickets(index); panel.querySelectorAll(".windows button")[i].focus(); };
+    button.type = "button"; button.setAttribute("aria-pressed", i === chosen);
+    button.onclick = () => {
+      pick(i);
+      ticket.limit = MORE_TICKETS;
+      keep(TICKET_KEY, {kind: ticket.kind, when: ticket.when === PICK ? 0 : ticket.when});
+      showTickets(index);
+      panel.querySelectorAll(place + " button")[i].focus();
+    };
     return button;
   }));
+  choices(".times", TICKET_TIMES, ticket.when, i => { ticket.when = i; });
+  choices(".types", TICKET_KINDS.map(([label]) => label), ticket.words.trim() ? -1 : ticket.kind, i => { ticket.kind = i; ticket.words = panel.querySelector("input").value = ""; });
+  panel.querySelector(".dates").replaceChildren(...(ticket.when === PICK ? [calendar(index)] : []));
   queues[index] = [];
-  const found = findTickets(), list = el("ol"), words = ticketWords.trim();
-  for (const e of found.slice(0, MOST_TICKETS)) {
-    const times = [hour(e.time), e.start === e.end ? hour(e.endTime) : ""].filter(Boolean).join(" to ");
+  const dates = ticketDates(), found = findTickets(dates), list = el("ol"), words = ticket.words.trim();
+  for (const e of found.slice(0, ticket.limit)) {
+    const last = lastDay(e), times = [hour(e.time), e.start === last ? hour(e.endTime) : ""].filter(Boolean).join(" to ");
     list.append(placeCard(index, {
       name: e.link, title: e.name, poster: "🎟️ " + e.name, image: e.image,
-      lines: [["📝", e.about === e.name ? "" : e.about], ["📅", (e.start === e.end ? niceDay(e.start) : `${niceDay(e.start)} to ${niceDay(e.end)}`) + (e.more ? " (more dates on Eventbrite)" : "")],
+      lines: [["📝", e.about === e.name ? "" : e.about], ["📅", (e.start === last ? niceDay(e.start) : `${niceDay(e.start)} to ${niceDay(last)}`) + (e.more ? " (more dates on Eventbrite)" : "")],
         ["⏳", e.start > today ? countdown(e.start) : e.start === today ? "Today!" : "On now"], ["🕗", times],
         ["📍", e.address.startsWith(e.venue) ? e.address : [e.venue, e.address].filter(Boolean).join(", ")], ["💵", e.kinds.includes("Free") ? "Free" : "Price: see Eventbrite"]],
       buttons: [["🎟️ View on Eventbrite", e.link, true], ["Map", mapLink(e.venue, e.address || "Singapore")]],
     }));
   }
-  const more = el("a", words ? `🔎 Search all of Eventbrite for ${words}` : "🔎 See more on Eventbrite"), bar = el("div", "", "windows elsewhere");
-  more.href = "https://www.eventbrite.sg/d/singapore--singapore/" + (words ? encodeURIComponent(words.toLowerCase().replace(/\s+/g, "-")) + "/" : ticketKind === 2 ? "comedy/" : "events/");
-  more.target = "_blank"; more.rel = "noopener noreferrer";
-  bar.append(more);
-  const count = !tickets.length ? "The event list could not be loaded. Tap Refresh, or open Eventbrite below." : !found.length ? "No events found. Try another word, or search Eventbrite below."
-    : `${found.length} event${found.length === 1 ? "" : "s"}, soonest first${found.length > MOST_TICKETS ? `. Showing the first ${MOST_TICKETS}` : ""}. Anyone can post on Eventbrite, so check the organiser before you pay.`;
-  panel.querySelector(".results").replaceChildren(el("p", count, "window-dates"), list, bar);
+  const span = dates && (dates[0] === dates[1] ? niceDay(dates[0]) : `${niceDay(dates[0])} to ${niceDay(dates[1])}`);
+  const link = () => {
+    const a = el("a", `🔎 See all on Eventbrite${words ? ` for ${words}` : ""}${dates ? ", same dates" : ""}`), bar = el("div", "", "windows elsewhere");
+    a.href = `https://www.eventbrite.sg/d/singapore--singapore/${words ? encodeURIComponent(words.toLowerCase().replace(/\s+/g, "-")) : TICKET_KINDS[ticket.kind][1]}/${dates ? `?start_date=${dates[0]}&end_date=${dates[1]}` : ""}`;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    bar.append(a);
+    return bar;
+  };
+  const count = !tickets.length ? "The event list could not be loaded. Tap Refresh, or open Eventbrite below."
+    : `${span ? `📅 ${span}: ` : ""}${found.length ? `${found.length} event${found.length === 1 ? "" : "s"}, soonest first. Anyone can post on Eventbrite, so check the organiser before you pay.` : "nothing in my list. Try other dates or another kind, or look on Eventbrite."}`;
+  const parts = [el("p", count, "window-dates"), link(), list];
+  if (found.length > ticket.limit) {
+    const more = el("button", `Show ${Math.min(MORE_TICKETS, found.length - ticket.limit)} more`, "wide");
+    more.type = "button";
+    more.onclick = () => { ticket.limit += MORE_TICKETS; showTickets(index); };
+    parts.push(more);
+  }
+  if (found.length > 5) parts.push(link());
+  panel.querySelector(".results").replaceChildren(...parts);
 }
 async function loadTickets(index) {
   showTickets(index);

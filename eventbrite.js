@@ -15,8 +15,17 @@ const findTickets = async () => {
     Fitness: [["fitness/"]],
     Family: [["family/", "kids/"], /famil|kids?\b|child|parent|toddler|baby|junior/i],
     Free: [["free--events/", "free--events/?page=2"]],
-    "": [["events--this-weekend/", "events--this-weekend/?page=2"]],
   };
+  // Then the next two weekends, where most events are, and the weeks up to the fifth one, by date.
+  const today = ymd(Date.now()), dated = [], [saturday] = weekend(1);
+  const between = (from, to, pages) => { for (let page = 1; page <= pages; page++) dated.push(`events/?${page > 1 ? `page=${page}&` : ""}start_date=${from}&end_date=${to}`); };
+  between(...weekend(0), 3);
+  between(saturday, addDays(saturday, 1), 3);
+  between(today, addDays(today, 6), 1);
+  for (let week = 1; week < 5; week++) between(addDays(today, week * 7), addDays(today, week * 7 + 6), 2);
+  KINDS[""] = [dated];
+  // Eventbrite's own categories, as shown on this page.
+  const SAME = {Comedy: "Comedy", Music: "Music", "Food & Drink": "Food & Drink", "Performing & Visual Arts": "Art & Workshops", "Science & Technology": "Tech", "Sports & Fitness": "Fitness"};
   const read = body => {
     const start = body.indexOf("__SERVER_DATA__ = "), script = body.slice(start + 18, body.indexOf("</script>", start));
     if (start < 0) throw new Error("no event list on the page");
@@ -26,7 +35,7 @@ const findTickets = async () => {
     }
     throw new Error("could not read the event list");
   };
-  const today = ymd(Date.now()), latest = ymd(Date.now() + 120 * 24 * HOUR), found = new Map(), report = [];
+  const latest = ymd(Date.now() + 120 * 24 * HOUR), found = new Map(), report = [];
   const jobs = Object.entries(KINDS).flatMap(([kind, [pages, only]]) => pages.map(page => async () => {
     const {all, reasons} = await race(BASE + page, read);
     let count = 0;
@@ -37,7 +46,7 @@ const findTickets = async () => {
       if (only && !only.test(`${e.name} ${e.summary} ${tags}`)) continue;
       const event = found.get(e.url) || {name: e.name.trim(), about: shorten(clean(e.summary || ""), 160), start: e.start_date, time: e.start_time, end: e.end_date || e.start_date, endTime: e.end_time,
         venue: venue.name.trim(), address: venue.address.localized_address_display || "", link: e.url, image: webImage(e.image?.image_sizes?.medium || e.image?.url), more: e.num_children > 1, kinds: []};
-      if (kind && !event.kinds.includes(kind)) event.kinds.push(kind);
+      for (const k of [kind, ...(e.tags || []).filter(t => /^Eventbrite(Sub)?Category$/.test(t.prefix)).map(t => SAME[t.display_name])]) if (k && !event.kinds.includes(k)) event.kinds.push(k);
       found.set(e.url, event);
       count++;
     }
