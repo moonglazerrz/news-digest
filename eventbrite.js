@@ -1,6 +1,8 @@
-// Runs inside news.html, opened by collect.js. Reads Eventbrite's public Singapore listing pages.
+// "node eventbrite.js" reads Eventbrite's public Singapore listing pages and saves eventbrite.json.
+// Eventbrite refuses GitHub's computers, so this is not part of collect.js. Run it once a day at most, and push the file.
+// If Eventbrite refuses, nothing is saved and the old list stays. Do not try to get around that.
 // Saved per event: name, one-line summary, dates, venue, picture address and the link to Eventbrite.
-module.exports = async () => {
+const findTickets = async () => {
   const BASE = "https://www.eventbrite.sg/d/singapore--singapore/";
   // kind (as on the page's buttons): [listing pages, and what an event must mention if those pages are loosely sorted]
   const KINDS = {
@@ -44,3 +46,28 @@ module.exports = async () => {
   await Promise.all([1, 2, 3].map(async () => { while (jobs.length) await jobs.shift()(); }));
   return {events: [...found.values()], report};
 };
+
+async function main() {
+  const fs = require("fs"), path = require("path"), {chromium} = require("playwright");
+  const browser = await chromium.launch({args: ["--disable-web-security"]});
+  try {
+    const context = await browser.newContext({userAgent: "Mozilla/5.0 (compatible; PersonalNewsDigest/1.0)"}), page = await context.newPage();
+    await page.addInitScript(() => { window.COLLECTING = true; });
+    await page.goto("file://" + path.join(__dirname, "news.html"));
+    await page.evaluate(() => { ROUTES.splice(1); });
+    const {events, report} = await page.evaluate(findTickets);
+    console.log(report.sort().join("\n"));
+    if (events.length < 20) {
+      console.error(`Only ${events.length} events, so eventbrite.json is left as it was.`);
+      process.exitCode = 1;
+      return;
+    }
+    const lines = events.sort((a, b) => a.link.localeCompare(b.link)).map(event => JSON.stringify(event));
+    fs.writeFileSync(path.join(__dirname, "eventbrite.json"), `{"made":${Date.now()},"events":[\n${lines.join(",\n")}\n]}\n`);
+    console.log(`Saved ${events.length} events.`);
+  } finally {
+    await browser.close();
+  }
+}
+module.exports = findTickets;
+if (require.main === module) main();

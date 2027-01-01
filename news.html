@@ -209,7 +209,7 @@ const SECTIONS = [
 // Read only by the scheduled job, so that the Search tab has more stories to look through.
 const LIBRARY_FEEDS = [
   ["CNA", CNA_FEED + "6511"], ["CNA", CNA_FEED + "6936"], ["CNA", CNA_FEED + "10296"],
-  ...["business", "asia", "tech", "sport", "life"].map(part => ["The Straits Times", `https://www.straitstimes.com/news/${part}/rss.xml`]),
+  ...["business", "asia", "sport", "life"].map(part => ["The Straits Times", `https://www.straitstimes.com/news/${part}/rss.xml`]),
   ["BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"], ["BBC", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"],
   ["The Guardian", "https://www.theguardian.com/environment/energy/rss"],
   ["PV Magazine", "https://www.pv-magazine.com/feed/"], ["PV Tech", "https://www.pv-tech.org/feed/"], ["Utility Dive", "https://www.utilitydive.com/feeds/news/"],
@@ -1310,7 +1310,7 @@ async function runSearch(index, fresh) {
   const note = !stories.length ? `Nothing found for ${text}. Try fewer words, or use the buttons below.`
     : answered ? "" : "Live search did not answer, so these come from stories this page collected in the last 14 days. Tap Refresh to try again, or use the buttons below.";
   show(index, {stories, note});
-  say(`${latest ? "Latest" : "Top"} ${stories.length} for ${text}, last 30 days${query.local ? ", Singapore only" : ""}. Checked ${clock(Date.now())}.`);
+  say(`${!stories.length ? "Nothing found" : `${latest ? "Latest" : "Top"} ${stories.length}`} for ${text}, last 30 days${query.local ? ", Singapore only" : ""}. Checked ${clock(Date.now())}.`);
 }
 function drawSearch(index) {
   const panel = $("panel-" + index), text = query.text.trim(), saved = kept(SAVED_KEY, []);
@@ -1353,7 +1353,7 @@ function drawSearch(index) {
 async function loadSearch(index, fresh) { runSearch(index, fresh); }  // not awaited, so that a new search can always be typed
 
 // ---- Eventbrite ----
-// The scheduled job (eventbrite.js) leaves the list in eventbrite.json twice a day.
+// The list is in eventbrite.json, which eventbrite.js makes once a day.
 const TICKET_KINDS = ["✨ All", "🎉 This Weekend", "😂 Comedy", "🎵 Music", "🍜 Food & Drink", "🎨 Art & Workshops", "💼 Networking", "💻 Tech", "🏃 Fitness", "👨‍👩‍👧 Family", "🆓 Free"];
 const MOST_TICKETS = 30;
 let tickets = [], ticketKind = 2, ticketWords = "";
@@ -1409,7 +1409,7 @@ async function loadTickets(index) {
   const answer = /^https?:$/.test(location.protocol) ? await fetch("eventbrite.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
   if (answer?.events?.length) tickets = answer.events;
   showTickets(index);
-  state[index].status = "Events in Singapore from Eventbrite." + (answer ? ` Updated ${sgt(answer.made, {day: "numeric", month: "short"})}, ${clock(answer.made)}.` : "");
+  state[index].status = "Events in Singapore from Eventbrite." + (answer ? ` Updated ${sgt(answer.made, {day: "numeric", month: "short"})}, ${clock(answer.made)}.${Date.now() - answer.made > 7 * 24 * HOUR ? " That is over a week ago, so newer events may be missing." : ""}` : "");
 }
 
 // On the web version, a scheduled job (collect.js) leaves ready-made news in data.json next to this page.
