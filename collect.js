@@ -41,11 +41,9 @@ async function collect(prepare = async () => {}, before = null) {
         if (digest) data.sections[section.name] = {...digest, stories: digest.stories.map(({title, summary, points, link, time, source, image, also}) => ({title, summary, points, link, time, source, image, also}))};
         const kept = section.days > 1 && data.sections[section.name];
         if (kept) {
-          const old = (before?.sections?.[section.name]?.stories || []).filter(s => usable(s) && isRecent(s, section.days) &&
-            !(section.skip && section.skip.test(s.title)) && !kept.stories.some(now => now.link === s.link || isDuplicate(now, s)));
-          const extra = old.slice(0, Math.max(0, PER_SECTION - kept.stories.length));
-          kept.stories.push(...extra);
-          if (extra.length) report.push(`KEPT    ${section.name}: ${extra.length} from the last run`);
+          const found = kept.stories.length;
+          kept.stories = keepEarlier(kept.stories, before?.sections?.[section.name]?.stories || [], section);
+          if (kept.stories.length > found) report.push(`KEPT    ${section.name}: ${kept.stories.length - found} from the last run`);
           kept.note = makeNote(results, kept.stories, !!section.big);
         }
         if (gigs) data.gigs = gigs;
