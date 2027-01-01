@@ -337,8 +337,9 @@ function feedImage(item) {
   const all = tag => [...item.getElementsByTagNameNS("*", tag)];
   const isImage = n => /^image/.test(n.getAttribute("type") || n.getAttribute("medium") || "") ||
     /\.(jpe?g|png|webp)(\?|$)/i.test(n.getAttribute("url") || "");
-  const node = all("content").find(isImage) || all("thumbnail")[0] || all("enclosure").find(isImage);
-  return webImage(node?.getAttribute("url"));
+  const width = n => Number(n.getAttribute("width")) || Number(n.getAttribute("url")?.match(/[?&]w(?:idth)?=(\d+)/)?.[1]) || 0;
+  const node = all("content").filter(isImage).sort((a, b) => width(b) - width(a))[0] || all("thumbnail").sort((a, b) => width(b) - width(a))[0] || all("enclosure").find(isImage);
+  return webImage(node?.getAttribute("url")).replace(/(ichef\.bbci\.co\.uk\/ace\/(?:standard|ws))\/\d+\//, "$1/800/");
 }
 function parseTime(text) {
   text = (text || "").trim();
@@ -353,6 +354,13 @@ const tidy = s => isGoogle(s.link) ? {...s, title: s.title.replace(/\s+-\s+[^-]+
 function dateText(item) {
   const parts = [...item.children], named = pattern => parts.find(node => pattern.test(node.localName) && node.textContent.trim());
   return (named(/^(pubDate|published)$/i) || named(/date|publish/i) || named(/^updated$/i))?.textContent.trim() || "";
+}
+// Some publishers put several paragraphs in the feed itself. Then the key points need no extra loading.
+function feedPoints(markup, title, summary) {
+  if (!/<p[\s>]/i.test(markup) || markup.length < 600) return [];
+  const paragraphs = [...new DOMParser().parseFromString(markup, "text/html").querySelectorAll("p")]
+    .map(p => p.textContent.replace(/\s+/g, " ").trim()).filter(t => t.length >= 40 && !NOT_NEWS.test(t) && !/^continue reading/i.test(t));
+  return keyPoints(paragraphs, {title, summary}).filter(balanced);
 }
 function parseFeed(xml, source) {
   if (xml.trimStart().startsWith("{")) {  // rss2json sends JSON, with times in UTC
@@ -369,8 +377,9 @@ function parseFeed(xml, source) {
   const get = (item, ...tags) => tags.map(tag => item.querySelector(":scope > " + tag)?.textContent.trim()).find(Boolean) || "";
   return [...doc.querySelectorAll("item, entry")].map(item => {  // RSS calls them items, Atom calls them entries
     const text = get(item, "description", "summary", "content");
+    const longest = [text, ...[...item.children].filter(n => /^(encoded|content)$/.test(n.localName)).map(n => n.textContent)].sort((a, b) => b.length - a.length)[0];
     const atom = item.querySelector(':scope > link[rel="alternate"], :scope > link[href]')?.getAttribute("href");
-    return {title: clean(get(item, "title")), summary: shorten(clean(text)), image: feedImage(item) || imageIn(text),
+    return {title: clean(get(item, "title")), summary: shorten(clean(text)), points: feedPoints(longest, clean(get(item, "title")), shorten(clean(text))), image: feedImage(item) || imageIn(text),
       link: (atom || get(item, "link")).trim(), time: parseTime(dateText(item)), rawDate: dateText(item), source};
   }).filter(usable).map(tidy);
 }
@@ -618,11 +627,18 @@ async function readVia(i, story) {
   if (!reply.ok) throw new Error("HTTP " + reply.status);
   return readArticle(await reply.text(), story);
 }
-// For a story someone just opened: ask every helper at once. The first answer with key points wins, otherwise any answer.
-async function fetchNow(story) {
-  const asked = PAGE_ROUTES.slice(1).map((_, i) => readVia(i + 1, story));
-  const withPoints = asked.map(answer => answer.then(a => a.points.length ? a : Promise.reject(new Error("no key points"))));
-  return Promise.any(withPoints).catch(() => Promise.any(asked)).catch(() => null);
+// For a story someone just opened: ask every helper at once and show each useful answer as it arrives.
+async function fetchNow(story, showAnswer) {
+  let found = false;
+  await new Promise(finished => {
+    const asked = PAGE_ROUTES.slice(1).map((_, i) => readVia(i + 1, story).then(article => {
+      if (found) return;
+      showAnswer(article);
+      if (article.points.length) { found = true; finished(); }
+    }).catch(() => {}));
+    Promise.all(asked).then(finished);
+    setTimeout(finished, 10000);
+  });
 }
 async function fetchArticle(story) {
   const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0), rest = scores.rest ||= [];
@@ -722,20 +738,22 @@ function emojiLine(node, text, used, fallback, title = "") {  // the headline co
 }
 
 const queues = SECTIONS.map(() => []);
-let active = 0, working = 0, compact = false;
+let active = 0, compact = false;
+const working = SECTIONS.map(() => 0);  // each tab has its own, so a slow tab never holds up the next one
 function enrich() {  // two at a time, and only for the tab being read
-  while (working < 2 && queues[active].length) {
-    const job = queues[active].shift(), {story, card, done = fill} = job, queue = queues[active];
-    working++;
+  const index = active;
+  while (working[index] < 2 && queues[index].length && !window.COLLECTING) {
+    const job = queues[index].shift(), {story, card, done = fill} = job, queue = queues[index];
+    working[index]++;
     fetchArticle(story).then(article => {
       if (article) remember(story.link, article);
-      else if (done === fill && !job.again && !window.COLLECTING) {  // try once more after the helpers have rested
+      else if (done === fill && !job.again) {  // try once more after the helpers have rested
         job.again = true;
         setTimeout(() => { if (card.isConnected && queues.includes(queue)) { queue.push(job); enrich(); } }, REST + 1000);
         return;
       }
       done(card, story, article);
-    }).finally(() => { working--; enrich(); });
+    }).finally(() => { working[index]--; enrich(); });
   }
 }
 const queued = new WeakSet();  // cards still waiting for their story page
@@ -792,9 +810,10 @@ function fill(card, story, article) {
   card.classList.toggle("longer", longer);
   full.hidden = !longer;
   if (longer) { used.clear(); emojiLine(full, about, used, "📝", story.title); }
-  if (article?.points.length && !card.querySelector("ul")) {
+  const points = article?.points.length ? article.points : story.points;
+  if (points?.length && !card.querySelector("ul")) {
     const list = el("ul");
-    list.append(...article.points.filter(balanced).map(point => emojiLine(el("li"), noDateline(point), used, "🔹")));
+    list.append(...points.filter(balanced).map(point => emojiLine(el("li"), noDateline(point), used, "🔹")));
     full.after(list);
   }
 }
@@ -1166,24 +1185,21 @@ const VIEW_KEY = "news-compact";
 const cardStory = new WeakMap();
 async function loadMore(card) {  // opened before its story page was read: get it now
   const story = cardStory.get(card), known = articles[story?.link];
-  if (!story || isGoogle(story.link) || known?.points.length || card.dataset.loading) return;
+  if (!story || isGoogle(story.link) || card.querySelector(".more ul") || card.dataset.loading) return;
   card.dataset.loading = "1";
   const bar = card.querySelector(".more .buttons");
   card.querySelector(".wait")?.remove();
   const wait = el("p", "Loading more…", "wait");
   bar.before(wait);
-  const article = await fetchNow(story);
-  delete card.dataset.loading;
-  wait.remove();
-  if (article) {
-    if (!article.image && known?.image) article.image = known.image;
+  await fetchNow(story, article => {
+    article.image ||= articles[story.link]?.image || "";
     remember(story.link, article);
     fill(card, story, article);
-  }
-  if (!card.querySelector(".more ul") && !card.classList.contains("longer")) {
-    card.querySelector(".wait")?.remove();
-    bar.before(el("p", "Could not load more here right now. Tap below to read it on the publisher's site.", "wait"));
-  }
+    if (!article.points.length && !wait.isConnected) bar.before(wait);  // still waiting for the key points
+  });
+  delete card.dataset.loading;
+  card.querySelectorAll(".wait").forEach(node => node.remove());
+  if (!card.querySelector(".more ul")) bar.before(el("p", "The key points could not be loaded right now. Tap below for the full story.", "wait"));
 }
 function openCard(card, open) {
   card.classList.toggle("open", open);
@@ -1229,8 +1245,24 @@ function setZoom(step) {
 $("smaller").onclick = () => setZoom(-1);
 $("larger").onclick = () => setZoom(1);
 setZoom(0);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { showStatus(); loadIfOld(active); } });
-if (!window.COLLECTING) choose(0);  // collect.js runs the tabs itself
+const VERSION = "";  // collect.js fills this in, and puts the same value in data.json
+const TAB_KEY = "news-tab";
+let leftAt = 0;
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { leftAt = Date.now(); return; }
+  showStatus(); loadIfOld(active);
+  if (!VERSION || Date.now() - leftAt < 5 * 60000) return;  // back from reading a story: leave the page as it was
+  const latest = (await hostedNews())?.version;
+  try {
+    if (!latest || latest === VERSION || sessionStorage.getItem("news-updated") === latest) return;
+    sessionStorage.setItem("news-updated", latest);
+    sessionStorage.setItem(TAB_KEY, active);
+    location.reload();
+  } catch {}
+});
+let firstTab = 0;
+try { firstTab = Number(sessionStorage.getItem(TAB_KEY)) || 0; sessionStorage.removeItem(TAB_KEY); } catch {}
+if (!window.COLLECTING) choose(firstTab);  // collect.js runs the tabs itself
 </script>
 </body>
 </html>

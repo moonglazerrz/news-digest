@@ -1,6 +1,7 @@
 // Collects the news into site/ for the web version. Run by .github/workflows/news.yml.
 // It opens news.html in a browser and uses that page's own code, so both always follow the same rules.
-// Only headlines, the publishers' short summaries, links and picture addresses are saved, never article text.
+// Only headlines, short summaries, links and picture addresses are saved, plus up to 3 key sentences
+// when the publisher's own feed includes them. Nothing is saved from the article pages themselves.
 const fs = require("fs");
 const path = require("path");
 const {chromium} = require("playwright");
@@ -32,13 +33,12 @@ async function collect(prepare = async () => {}, before = null) {
     const found = await page.evaluate(async before => {
       ROUTES.splice(1);
       PAGE_ROUTES.splice(1);
-      working = Infinity;  // no pictures or key points here: the reader's own browser adds those
       const data = {made: Date.now(), expected: SECTIONS.filter(s => !s.own).map(s => s.name), sections: {}, gigs: null}, report = [];
       for (const [i, section] of SECTIONS.entries()) {
         if (section.own && section.own !== loadGigs) continue;
         await load(i, true);
         const {digest, gigs, results} = state[i];
-        if (digest) data.sections[section.name] = {...digest, stories: digest.stories.map(({title, summary, link, time, source, image, also}) => ({title, summary, link, time, source, image, also}))};
+        if (digest) data.sections[section.name] = {...digest, stories: digest.stories.map(({title, summary, points, link, time, source, image, also}) => ({title, summary, points, link, time, source, image, also}))};
         const kept = section.days > 1 && data.sections[section.name];
         if (kept) {
           const old = (before?.sections?.[section.name]?.stories || []).filter(s => usable(s) && isRecent(s, section.days) &&
@@ -123,7 +123,9 @@ async function main() {
     process.exit(1);
   }
   fs.mkdirSync(OUT, {recursive: true});
-  fs.copyFileSync(path.join(__dirname, "news.html"), path.join(OUT, "index.html"));
+  const source = fs.readFileSync(path.join(__dirname, "news.html"), "utf8");
+  data.version = require("crypto").createHash("sha256").update(source).digest("hex").slice(0, 12);
+  fs.writeFileSync(path.join(OUT, "index.html"), source.replace('const VERSION = "";', `const VERSION = "${data.version}";`));
   const missing = data.expected.filter(name => !data.sections[name]);
   if (missing.length) console.log(`No stories for: ${missing.join(", ")}. The page will try to load these itself.`);
   delete data.expected;
