@@ -47,17 +47,6 @@ module.exports = async function findPhotos(data) {
     [/Sands/, "Marina Bay Sands"], [/National Stadium/, "National Stadium, Singapore"], [/Indoor Stadium/, "Singapore Indoor Stadium"], [/Suntec/, "Suntec Singapore Convention and Exhibition Centre"],
     [/Singapore Expo/, "Singapore Expo"], [/Esplanade/, "Esplanade – Theatres on the Bay"], [/Chinatown/, "Chinatown, Singapore"], [/F1 Pit/, "Marina Bay Street Circuit"], [/Sentosa/, "Sentosa"]];
 
-  // A logo or drawing is mostly one flat colour. A photo is not.
-  function isPlain(bitmap) {
-    const canvas = new OffscreenCanvas(48, 27), draw = canvas.getContext("2d"), count = new Map();
-    draw.drawImage(bitmap, 0, 0, 48, 27);
-    const {data} = draw.getImageData(0, 0, 48, 27);
-    for (let i = 0; i < data.length; i += 4) {
-      const colour = [data[i], data[i + 1], data[i + 2]].map(v => Math.round(v / 12)).join();
-      count.set(colour, (count.get(colour) || 0) + 1);
-    }
-    return Math.max(...count.values()) > 0.7 * 48 * 27;
-  }
   const plain = new Set();
   const checked = new Map();
   const works = src => {
@@ -65,8 +54,9 @@ module.exports = async function findPhotos(data) {
       const reply = await fetch(src, {signal: AbortSignal.timeout(15000), credentials: "omit", referrerPolicy: "no-referrer"});
       if (!reply.ok) return false;
       const size = await createImageBitmap(await reply.blob());
+      if (size.width < 300 || size.width / size.height <= 0.5 || size.width / size.height >= 4) return false;
       if (isPlain(size)) { plain.add(src); return false; }
-      return size.width >= 300 && size.width / size.height > 0.5 && size.width / size.height < 4;
+      return true;
     })().catch(() => false));
     return checked.get(src);
   };
@@ -76,7 +66,8 @@ module.exports = async function findPhotos(data) {
       if (good.length >= 2 || !timeLeft()) break;
       try {
         let added = 0;
-        for (const photo of await find()) if (!added && await works(photo.src)) { good.push(photo); added++; }
+        // Tour and event artwork can have a flat background, so that is fine here.
+        for (const photo of await find()) if (!added && (await works(photo.src) || plain.has(photo.src))) { good.push(photo); added++; }
         why.push(`${from} ${added ? "ok" : "none"}`);
       } catch (error) { why.push(`${from} ${error.message}`); }
     }

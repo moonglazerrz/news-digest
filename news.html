@@ -725,13 +725,36 @@ function addPhoto(card, image, onFail) {
   card.classList.add("has-photo");
   card.prepend(photo);
 }
+// A logo or drawing is mostly one flat colour. A photo is not.
+function isPlain(bitmap) {
+  const canvas = new OffscreenCanvas(48, 27), draw = canvas.getContext("2d"), count = new Map();
+  draw.drawImage(bitmap, 0, 0, 48, 27);
+  const {data} = draw.getImageData(0, 0, 48, 27);
+  for (let i = 0; i < data.length; i += 4) {
+    const colour = [data[i], data[i + 1], data[i + 2]].map(v => Math.round(v / 12)).join();
+    count.set(colour, (count.get(colour) || 0) + 1);
+  }
+  return Math.max(...count.values()) > 0.7 * 48 * 27;
+}
+// The publisher's logo sometimes stands in for a photo. Take it away again if this browser is allowed to look at it.
+async function dropLogo(card, image) {
+  try {
+    const reply = await fetch(image, {credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(12000)});
+    if (!isPlain(await createImageBitmap(await reply.blob()))) return;
+    const photo = card.querySelector(".photo");
+    if (photo?.src === image) { photo.remove(); card.classList.remove("has-photo"); }
+  } catch {}  // most sites do not allow it, and then the picture stays
+}
 function fill(card, story, article) {
   const waiting = card.querySelector(".wait");
   if (article !== null || !queued.has(card)) waiting?.remove();
   const image = realPhoto(story.image, story) || realPhoto(article?.image, story);
   if (image) {
     if (image === story.image && story.credit) addFirstPhoto(card, [{src: image, ...story.credit}]);
-    else addPhoto(card, image, () => { if (image === story.image) fill(card, {...story, image: ""}, article); });
+    else {
+      addPhoto(card, image, () => { if (image === story.image) fill(card, {...story, image: ""}, article); });
+      if (image !== story.image) dropLogo(card, image);
+    }
   }
   const short = card.querySelector(".short"), full = card.querySelector(".full"), used = new Set();
   const about = noDateline(article?.about.length > story.summary.length ? shorten(article.about) : story.summary);
