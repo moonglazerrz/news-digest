@@ -26,6 +26,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .windows{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .windows button{min-height:44px;border-radius:999px;font-size:.92rem;font-weight:600}
 .windows [aria-pressed=true]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);color:var(--link)}
+.still{font-size:1.15rem;margin:22px 0 4px}
 .window-dates{color:var(--muted);font-size:.9rem;margin:0 0 10px}
 .card{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .gig .line{margin:0 0 6px}
@@ -235,22 +236,35 @@ const EVENTS = [
   {name: "Pop after Pop: Art around Us", icon: "🎨", about: "More than 200 Pop artworks, including Andy Warhol and Roy Lichtenstein.", runs: [["2026-12-11", "2027-04-04"]], place: GALLERY, price: "S$15 for Singaporeans and PRs, S$25 for others", big: 2, info: "https://www.nationalgallery.sg/sg/en/exhibitions/Pop-after-Pop-Art-around-Us.html"},
   {name: "More than Human", icon: "🌿", about: "Over 140 artworks, installations and interactive projects about the living world.", runs: [["2026-11-28", "2027-05-16"]], place: ARTSCIENCE, big: 2, info: "https://www.marinabaysands.com/museum/exhibitions/more-than-human.html"},
   {name: "Disney Garden of Wonder", icon: "🏰", about: "Disney-themed flower display, with characters from Frozen, Toy Story and Winnie the Pooh.", runs: [["2026-06-08", "2027-07-04"]], hours: "10am to 9pm, last entry 8.30pm", place: ["Floral Fantasy, Gardens by the Bay", "18 Marina Gardens Drive, Singapore 018953", "Bayfront MRT"], price: "Residents S$12 adult, S$8 child. Visitors S$24 adult, S$16 child", buy: ["Gardens by the Bay", "https://ticket.gardensbythebay.com.sg/"], big: 2, info: GARDENS + "disney-garden-of-wonder-at-floral-fantasy.html"},
+  {name: "Sacred Caves: Dunhuang, Buddhism, and the Silk Road", icon: "🏛️", about: "Life-size copies of China's Mogao Caves, with paintings, sculptures and manuscripts.", runs: [["2026-09-25", "2027-03-07"]], place: ["Asian Civilisations Museum", "1 Empress Place, Singapore 179555", "Raffles Place MRT"], price: "S$10 for Singaporeans and PRs, more for others", big: 2, info: "https://www.acm.nhb.gov.sg/whats-on/exhibitions/sacred-caves-dunhuang-buddhism-and-the-silk-road"},
   {name: "Fan Chang Tien: Rhythm of the Southern Brush", icon: "🖌️", runs: [["2026-10-16", "2027-01-31"]], place: GALLERY, big: 1, price: "Free for Singaporeans and PRs", info: "https://www.nationalgallery.sg/sg/en/exhibitions/Fan-Chang-Tien-Rhythm-of-the-Southern-Brush.html"},
   {name: "Light to Night Singapore 2027", icon: "✨", about: "Pop art lights up the Civic District after dark. Theme: Pop. Power. Play.", runs: [["2027-01-15", "2027-01-31"]], hours: "Mon to Thu 10am to 7pm, Fri to Sun 10am to midnight", place: ["National Gallery Singapore and the Civic District", "1 St Andrew's Road, Singapore 178957", "City Hall MRT"], price: "Free. Some programmes need tickets", big: 3, info: "https://www.artweek.sg/saw-events/light-to-night-singapore-2027-pop-power-play"},
   {name: "Wicked Culture 2027", icon: "🛹", about: "Street culture, custom cars, streetwear and Asian hip-hop.", runs: [["2027-01-15", "2027-01-17"]], hours: "Fri 12pm to 10pm, Sat 11am to 1am, Sun 11am to 10pm", place: SANDS_EXPO, price: "S$30 for 1 day, S$75 for 3 days", buy: ["the official site", "https://wickedwallop.com/"], big: 2, info: "https://alvinology.com/2026/12/16/wicked-culture-2027-returns-to-marina-bay-with-biggest-line-up-yet-featuring-hanumankind-street-art-and-extreme-sports/"},
   {name: "Spring Blossoms", icon: "🐐", about: "Chinese New Year flower display for the Year of the Goat.", runs: [["2027-01-15", "2027-02-28"]], hours: "9am to 9pm daily", place: FLOWER_DOME, big: 2, info: GARDENS + "spring-blossoms.html"},
   {name: "Singapore Art Week 2027", icon: "🖼️", about: "Over 100 exhibitions, installations and programmes.", runs: [["2027-01-21", "2027-01-31"]], place: ["Island-wide"], big: 3, info: "https://www.artweek.sg/", pic: "https://thesmartlocal.com/read/singapore-art-week-2027/"},
   {name: "ART SG 2027", icon: "🖼️", about: "Contemporary art fair.", runs: [["2027-01-22", "2027-01-24"]], place: SANDS_EXPO, big: 2, info: "https://artsg.com/"},
+  {name: "KidsFest! 2027", icon: "🧒", about: "Five children's stage shows, including The Gruffalo. No shows from 1 to 7 Feb.", runs: [["2027-01-22", "2027-02-28"]], place: ["Drama Centre Theatre", "National Library Building, 100 Victoria Street, Singapore 188064", "Bugis or Bras Basah MRT"], price: "S$42 to S$72, before fees", buy: ["SISTIC", "https://www.sistic.com.sg/events/kidsfest0227"], big: 2, info: "https://www.sistic.com.sg/events/kidsfest0227", pic: "https://alvinology.com/2026/09/29/kidsfest-returns-to-singapore-in-2027-with-five-shows-for-young-audiences/"},
   {name: "Es Devlin: A Memory Palace", icon: "🎭", about: "Nine installations by the stage designer behind Super Bowl halftime shows.", runs: [["2027-01-23", "2027-08-10"]], place: ARTSCIENCE, big: 2, info: "https://www.marinabaysands.com/museum/exhibitions/es-devlin.html", pic: "https://danamic.org/2026/11/15/seen-a-super-bowl-halftime-show-meet-es-devlin-at-artscience-museum-from-23-january-2027/"},
   {name: "HSBC SVNS Singapore", icon: "🏉", about: "International rugby sevens.", runs: [["2027-01-30", "2027-01-31"]], place: ["National Stadium", "1 Stadium Drive, Singapore 397629", "Stadium MRT"], buy: ["AXS", "https://www.axs.com/sg/series/35823/hsbc-svns-singapore-2027-tickets"], big: 3, info: KALLANG + "hsbc-svns-singapore.html"},
   {name: "Chinese New Year", icon: "🧧", about: "Public holidays on 6 and 7 Feb, with 8 Feb in lieu. Chinatown light-up and River Hongbao dates were not announced when I checked.", runs: [["2027-02-06", "2027-02-08"]], place: ["Chinatown and island-wide", "", "Chinatown MRT"], big: 3, info: "https://www.sassymamasg.com/kid-friendly-events-chinese-new-year-singapore/"},
   {name: "Moulin Rouge! The Musical", icon: "💃", runs: [["2027-02-16", "2027-03-28"]], place: SANDS_THEATRE, price: "From S$80, before fees", buy: ["Marina Bay Sands", "https://www.marinabaysands.com/entertainment/shows/moulin-rouge-the-musical.html"], big: 3, info: "https://www.marinabaysands.com/entertainment/shows/moulin-rouge-the-musical.html"},
+  {name: "Singapore Smash 2027", icon: "🏓", about: "One of the biggest World Table Tennis events. Ticketed sessions start on 20 Feb.", runs: [["2027-02-18", "2027-02-28"]], place: ["OCBC Arena", "5 Stadium Drive, Singapore", "Stadium MRT"], price: "From S$28, before fees", buy: ["AXS", "https://www.axs.com/sg/events/1680122/singapore-smash-2027-session-1-tickets"], big: 3, info: "https://www.rwsentosa.com/en/events/singapore-smash-2027", pic: "https://littlebigreddot.com/singapore-smash-2027-tickets-prices-ocbc-arena-february/"},
   {name: "Chingay Parade 2027", icon: "🎉", about: "Giant floats and performers. Theme: Symphony of Flow.", runs: [["2027-02-19", "2027-02-20"]], hours: "7.30pm", place: ["F1 Pit Building", "1 Republic Boulevard, Singapore 038975", "Promenade MRT"], price: "S$20 to S$60, before fees", buy: ["SISTIC", "https://www.sistic.com.sg/events/chingay0227"], big: 3, info: "https://www.sassymamasg.com/whats-on-chingay-parade-dates-tickets-floats/"},
   {name: "HSBC Women's World Championship", icon: "⛳", about: "Top women golfers on the LPGA Tour.", runs: [["2027-02-25", "2027-02-28"]], place: ["Sentosa Golf Club, Tanjong Course", "27 Bukit Manis Road, Singapore 099892", "HarbourFront MRT"], big: 3, info: "https://www.visitsingapore.com/whats-happening/all-happenings/events/hsbc-womens-world-championship/"},
+  {name: "Not Another Pet Fair", icon: "🐾", about: "Shopping fair for pets and their owners.", runs: [["2027-03-06", "2027-03-07"]], hours: "11am to 7pm", place: ["Suntec Singapore, Halls 403 and 404", "1 Raffles Boulevard, Singapore 039593", "Promenade or Esplanade MRT"], price: "Free, but sign up first", big: 1, info: "https://www.eventbrite.sg/e/not-another-pet-fair-mar27-rsvp-registration-tickets-2004003131312"},
+  {name: "The Curious Adventures of Nila: The Great Rescue", icon: "🎭", about: "Children's musical about a rescue mission in the forest. For ages 3 and up.", runs: [["2027-03-06", "2027-03-28"]], hours: "Weekdays 9.30am and 11.30am, weekends 11am and 2pm", place: ["Victoria Theatre", "9 Empress Place, Singapore", "Raffles Place MRT"], status: "The last day comes from one guide only, so check SISTIC", buy: ["SISTIC", "https://www.sistic.com.sg/events/nila0327"], big: 1, info: "https://www.srt.com.sg/show/nila-the-great-rescue"},
   {name: "Sakura", icon: "🌸", about: "Cherry blossoms and wisteria in a Japanese garden setting.", runs: [["2027-03-09", "2027-04-11"]], hours: "9am to 9pm daily", place: FLOWER_DOME, big: 3, info: GARDENS + "sakura-2027.html"},
+  {name: "Hari Raya Puasa", icon: "🌙", about: "Public holiday at the end of Ramadan. The Geylang Serai bazaar dates were not announced when I checked.", runs: [["2027-03-10", "2027-03-10"]], place: ["Geylang Serai and island-wide", "", "Paya Lebar MRT"], price: "Free", big: 3, info: "https://www.mom.gov.sg/employment-practices/public-holidays", pic: "https://www.visitsingapore.com/whats-happening/all-happenings/festivals/hari-raya-aidilfitri/"},
+  {name: "Disney On Ice: Let's Dance!", icon: "⛸️", about: "Disney characters in an ice-skating show, during the March school holidays.", runs: [["2027-03-13", "2027-03-21"]], place: ["Singapore Indoor Stadium", "2 Stadium Walk, Singapore 397691", "Stadium MRT"], buy: ["Ticketmaster", "https://ticketmaster.sg/venues/singapore-indoor-stadium"], big: 3, info: "https://littlebigreddot.com/disney-on-ice-lets-dance-singapore-indoor-stadium-march-2027/"},
+  {name: "2XU Compression Run", icon: "🏃", about: "Morning road race: 5km, 10km or half marathon.", runs: [["2027-03-21", "2027-03-21"]], place: ["F1 Pit Building", "1 Republic Boulevard, Singapore 038975", "Promenade MRT"], price: "S$95 to S$125 until 15 Jan, then S$105 to S$145", buy: ["the official site", "https://2xurun.com/"], big: 2, info: "https://2xurun.com/", pic: "https://www.runsociety.com/news/2xu-compression-run-2027-singapore/"},
   {name: "Artbox Singapore 2027", icon: "🛍️", about: "Creative market with food and shopping, 10th anniversary edition.", runs: [["2027-03-26", "2027-03-28"], ["2027-04-02", "2027-04-04"]], hours: "12pm to 11pm", place: ["Singapore Expo", "1 Expo Drive, Singapore 486150", "Expo MRT"], big: 3, info: "https://thehoneycombers.com/singapore/artbox-singapore/"},
-  {name: "Puteri Gunung Ledang The Musical", icon: "👑", runs: [["2027-04-08", "2027-04-11"]], place: ["Esplanade Theatre", "1 Esplanade Drive, Singapore 038981", "Esplanade MRT"], price: "S$55 to S$175", buy: ["Esplanade", PGL], big: 2, info: PGL, pic: "https://littlebigreddot.com/puteri-gunung-ledang-the-musical-esplanade-april-2027-tickets/"},
+  {name: "We Run Singapore by Paris Saint-Germain", icon: "👟", about: "The football club's first race weekend in Asia. The 5km and 10km runs are on 4 Apr.", runs: [["2027-04-02", "2027-04-04"]], place: ["Bayfront Event Space, Marina Bay", "", "Bayfront MRT"], price: "S$80 for 5km, S$120 for 10km", big: 2, info: "https://www.psg.fr/en/content/paris-saint-germain-brings-we-run-to-asia-with-we-run-singapore-at-marina-bay-2-4-april-2027-psg-2026-2027", pic: "https://littlebigreddot.com/we-run-singapore-2027-paris-saint-germain-marina-bay-prices-registration/"},
+  {name: "Puteri Gunung Ledang The Musical", icon: "👑", about: "Malay musical, part of the Pesta Raya festival at Esplanade.", runs: [["2027-04-08", "2027-04-11"]], place: ["Esplanade Theatre", "1 Esplanade Drive, Singapore 038981", "Esplanade MRT"], price: "S$55 to S$175", buy: ["Esplanade", PGL], big: 2, info: PGL, pic: "https://littlebigreddot.com/puteri-gunung-ledang-the-musical-esplanade-april-2027-tickets/"},
+  {name: "PetExpo 2027", icon: "🐶", about: "Big pet fair with shopping and activities. Pets are welcome.", runs: [["2027-04-09", "2027-04-11"]], hours: "10am to 8pm", place: ["Singapore Expo, Halls 5B and 6", "1 Expo Drive, Singapore 486150", "Expo MRT"], price: "Not announced yet", big: 2, info: "https://petexposg.com/"},
+  {name: "Singapore T100 Triathlon", icon: "🏊", about: "World Tour triathlon weekend with professional and public races.", runs: [["2027-04-10", "2027-04-11"]], place: ["Marina Bay", "", "Bayfront MRT"], buy: ["T100", "https://t100triathlon.com/singapore/participate/"], big: 2, info: "https://t100triathlon.com/singapore/", pic: "https://sportplus.sg/blogs/news/one-iconic-finish-line-why-singapore-t100-2027-is-the-ultimate-early-season-benchmark"},
+  {name: "Deutsche Bank Singapore Open", icon: "⛳", about: "Men's golf on the DP World Tour and Asian Tour.", runs: [["2027-04-15", "2027-04-18"]], place: ["Sentosa Golf Club, The Serapong", "27 Bukit Manis Road, Singapore 099892", "HarbourFront MRT"], price: "Not announced yet", big: 3, info: "https://wealth.db.com/en/about-us/our-partnerships/deutsche-bank-singapore-open.html"},
   {name: "Attack on Titan: The Musical", icon: "⚔️", about: "In Japanese with English surtitles.", runs: [["2027-04-15", "2027-05-02"]], place: SANDS_THEATRE, price: "S$58 to S$188, before fees", buy: ["Marina Bay Sands", TITAN], big: 2, info: TITAN, pic: "https://danamic.org/2026/10/18/attack-on-titan-the-musical-storms-sands-theatre-in-april-2027-from-s58/"},
+  {name: "Singapore Yachting Festival 2027", icon: "⛵", about: "Yachts on show at the marina.", runs: [["2027-04-22", "2027-04-25"]], place: ["ONE°15 Marina Sentosa Cove", "11 Cove Drive, Singapore", "HarbourFront MRT"], status: "Some guides still show the old dates, 15 to 18 Apr", big: 2, info: "https://singaporeyachtingfestival.com/early-bird-bookings-now-open-for-singapore-yachting-festival-2027/"},
   {name: "Tulipmania", icon: "🌷", about: "Tulip flower display.", runs: [["2027-04-23", "2027-05-20"]], place: FLOWER_DOME, big: 2, info: GARDENS + "tulipmania-2027.html"},
 ];
 // Songkick lists new shows as they are announced, so use it to keep the list above up to date.
@@ -1067,35 +1081,34 @@ function showGigs(index, gigs) {
   enrich();
 }
 
-// ---- Events by time window ----
+// ---- Events by month ----
+// One button for the coming week, then one for each month: this month and the next three.
 function timeWindows() {
   const today = ymd(Date.now()), [year, month] = today.split("-").map(Number);
   const day = date => date.toISOString().slice(0, 10);
-  const first = ahead => day(new Date(Date.UTC(year, month - 1 + ahead, 1))), last = ahead => day(new Date(Date.UTC(year, month + ahead, 0)));
-  return [
-    ["🟢 This Week", today, day(new Date(Date.parse(today) + 7 * 24 * HOUR))],
-    ["🟡 This Month", today, last(0)],
-    ["🟠 Next Month", first(1), last(1)],
-    ["🔵 Next 2 Months", first(1), last(2)],
-    ["🟣 Next 3 Months", first(1), last(3)],
-  ];
+  const months = ["🟡", "🟠", "🔵", "🟣"].map((dot, ahead) => {
+    const first = new Date(Date.UTC(year, month - 1 + ahead, 1)), last = new Date(Date.UTC(year, month + ahead, 0));
+    const name = first.toLocaleDateString("en-SG", {month: "long", timeZone: "UTC"});
+    return [`${dot} ${name}`, ahead ? day(first) : today, day(last), {name, since: day(first)}];
+  });
+  return [["🟢 This Week", today, day(new Date(Date.parse(today) + 7 * 24 * HOUR))], ...months];
 }
-function eventsBetween(from, to) {
+// What is on between two days, soonest first. isNew: it starts in this window, so it has not been on since an earlier month.
+function eventsBetween(from, to, since = from) {
   const found = [];
   for (const event of EVENTS) {
     const runs = event.runs.filter(([start, end]) => start <= to && end >= from);
     if (!runs.length) continue;
-    const starts = runs[0][0] >= from;  // something new in this window beats something that has been on for months
-    found.push({...event, runs, when: starts ? runs[0][0] : from, score: event.big + (starts ? 1.5 : 0) + (runs.at(-1)[1] <= to ? 0.5 : 0)});
+    const start = runs[0][0];
+    found.push({...event, runs, isNew: event.runs[0][0] >= since, when: start > from ? start : from});
   }
-  return found.sort((a, b) => b.score - a.score || a.when.localeCompare(b.when)).slice(0, PER_SECTION)
-    .sort((a, b) => a.when.localeCompare(b.when) || b.score - a.score);
+  return found.sort((a, b) => a.when.localeCompare(b.when) || b.big - a.big);
 }
 let chosenWindow = 0;
 function showEvents(index) {
   queues[index] = [];
-  const windows = timeWindows(), [, from, to] = windows[chosenWindow], today = ymd(Date.now());
-  const bar = el("div", "", "windows"), list = el("ol");
+  const windows = timeWindows(), [, from, to, month] = windows[chosenWindow], today = ymd(Date.now());
+  const bar = el("div", "", "windows"), list = el("ol"), older = el("ol");
   bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "When");
   windows.forEach(([label], i) => {
     const button = el("button", label);
@@ -1103,10 +1116,13 @@ function showEvents(index) {
     button.onclick = () => { chosenWindow = i; showEvents(index); $("panel-" + index).querySelectorAll(".windows button")[i].focus(); };
     bar.append(button);
   });
-  const events = eventsBetween(from, to);
-  for (const event of events) {
+  const events = eventsBetween(from, to, month?.since);
+  // In a month, what starts then comes first. Shows that began earlier go below, ending soonest first.
+  const fresh = month ? events.filter(e => e.isNew) : events;
+  const still = events.filter(e => !fresh.includes(e)).sort((a, b) => a.runs.at(-1)[1].localeCompare(b.runs.at(-1)[1]));
+  for (const event of [...fresh, ...still]) {
     const [venue, address, mrt] = event.place, [start] = event.runs[0], [, end] = event.runs.at(-1);
-    list.append(placeCard(index, {
+    (fresh.includes(event) ? list : older).append(placeCard(index, {
       name: event.name, title: `${event.icon} ${event.name}`, poster: `${event.icon} ${event.name}`, page: event.pic || (event.noPhoto ? "" : event.info),
       lines: [
         ["📝", event.about],
@@ -1121,8 +1137,11 @@ function showEvents(index) {
       ].filter(Boolean),
     }));
   }
-  if (!events.length) list.append(el("li", "Nothing on the list for these dates."));
-  $("panel-" + index).replaceChildren(bar, el("p", `📅 ${niceDay(from)} to ${niceDay(to)}: ${events.length} event${events.length === 1 ? "" : "s"}`, "window-dates"), list);
+  if (!fresh.length) list.append(el("li", month ? `No new events on the list for ${month.name} yet.` : "Nothing on the list for these dates."));
+  const count = month ? `${fresh.length} new${still.length ? `, ${still.length} still on` : ""}` : `${events.length} event${events.length === 1 ? "" : "s"}`;
+  const parts = [bar, el("p", `📅 ${niceDay(from)} to ${niceDay(to)}: ${count}`, "window-dates"), list];
+  if (still.length) parts.push(el("h3", `📌 Still on in ${month.name}`, "still"), el("p", "These started earlier. Ending soonest first.", "window-dates"), older);
+  $("panel-" + index).replaceChildren(...parts);
   enrich();
 }
 async function loadEvents(index) {
