@@ -13,7 +13,6 @@
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:760px;margin:0 auto;padding:20px 14px 40px}
 h1{font-size:1.45rem;line-height:1.25;margin:0}
-.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 #status{color:var(--muted);font-size:.88rem;margin:4px 0 0}
 button{font:inherit;cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 14px}
 button:disabled{opacity:.55;cursor:default}
@@ -34,9 +33,24 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .has-photo .poster{display:none}
 #panels{zoom:var(--zoom,1)}
 @media(max-width:699px){.photo,.poster{aspect-ratio:16/calc(9*min(1,var(--zoom,1)))}}
-.tools{flex:none;display:grid;gap:8px}
-.zoom{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.zoom button{min-width:46px;padding:0 8px;font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.tools button{padding:0 12px;font-weight:600;font-size:.95rem}
+.zoom{display:flex;gap:8px}
+.zoom button{min-width:46px}
+#view[aria-pressed=true]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);color:var(--link)}
+#hint{display:none;color:var(--muted);font-size:.84rem;margin:0 0 8px}
+.compact #hint{display:block}
+.compact ol>li{margin:0 0 7px}
+.compact ol>li>:not(.open){cursor:pointer}
+.compact ol>li>:is(.has-photo,.gig):not(.open){display:grid;grid-template-columns:104px 1fr;align-items:center}
+.compact ol>li>:not(.open) :is(.photo,.poster){aspect-ratio:auto;width:104px;height:0;min-height:max(100%,82px);font-size:.68rem;padding:4px;overflow:hidden}
+.compact ol>li>:not(.open) .photo{padding:0}
+.compact ol>li>:not(.open)>.body{padding:9px 12px}
+.compact ol>li>:not(.open)>.body>:not(h2,.meta,.when){display:none}
+.compact ol>li>:not(.open) h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:1rem}
+.compact ol>li>:not(.open) .when{margin:0;font-size:.88rem}
+.compact ol>li>.open{display:block}
+@media(min-width:700px){.compact main{max-width:1120px}.compact ol{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.compact ol>li{margin:0}}
 .credit{color:var(--muted);font-size:.8rem;margin:10px 0 0}
 li .credit a{display:inline;background:none;border:0;border-radius:0;color:var(--link);text-decoration:underline}
 li .buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
@@ -67,10 +81,11 @@ li ul li{margin:0 0 7px}
 </head>
 <body>
 <main>
-  <div class="top">
-    <div><h1 id="day"></h1><p id="status" role="status">Loading today's news…</p></div>
+  <div>
+    <h1 id="day"></h1><p id="status" role="status">Loading today's news…</p>
     <div class="tools">
       <button id="refresh" type="button">Refresh</button>
+      <button id="view" type="button" aria-pressed="false">☰ More news</button>
       <div class="zoom" role="group" aria-label="Text and picture size">
         <button id="smaller" type="button" aria-label="Zoom out">A−</button>
         <button id="larger" type="button" aria-label="Zoom in">A+</button>
@@ -78,6 +93,7 @@ li ul li{margin:0 0 7px}
     </div>
   </div>
   <div class="tabs" id="tabs" role="tablist" aria-label="News sections"></div>
+  <p id="hint">Tap a card to see more. Tap a news story again to open it.</p>
   <div id="panels"></div>
   <details id="problem" hidden><summary>What went wrong</summary><div id="reasons"></div></details>
 </main>
@@ -649,7 +665,7 @@ function emojiLine(node, text, used, fallback) {
 }
 
 const queues = SECTIONS.map(() => []);
-let active = 0, working = 0;
+let active = 0, working = 0, compact = false;
 function enrich() {  // two at a time, and only for the tab being read
   while (working < 2 && queues[active].length) {
     const {story, card, done = fill} = queues[active].shift();
@@ -812,7 +828,7 @@ function placeCard(index, {name, title, poster, lines, buttons, image, page}) {
   body.append(el("h2", title));
   for (const [icon, text] of lines) {
     if (!text) continue;
-    const node = el("p", "", "line"), mark = el("span", icon);
+    const node = el("p", "", icon === "📅" ? "line when" : "line"), mark = el("span", icon);
     mark.setAttribute("aria-hidden", "true");
     node.append(mark, el("span", text));
     body.append(node);
@@ -825,6 +841,7 @@ function placeCard(index, {name, title, poster, lines, buttons, image, page}) {
   }
   body.append(bar);
   card.append(el("div", poster, "poster"), body);
+  if (compact) card.tabIndex = 0;
   const choices = [...(photos[name] || [])];
   if (image && !choices.some(c => c.src === image)) choices.push({src: image});
   addFirstPhoto(card, choices, () => {
@@ -1041,6 +1058,30 @@ SECTIONS.forEach(({icon, name}, i) => {
   $("tabs").append(tab); $("panels").append(panel);
 });
 $("refresh").onclick = () => load(active, true);
+
+// "More news": a compact list. The first tap on a card opens its summary, the next one opens the story.
+const VIEW_KEY = "news-compact";
+function setView(on) {
+  compact = on;
+  document.documentElement.classList.toggle("compact", on);
+  $("view").setAttribute("aria-pressed", on);
+  for (const card of document.querySelectorAll(".open")) card.classList.remove("open");
+  for (const card of document.querySelectorAll(".gig")) on ? card.tabIndex = 0 : card.removeAttribute("tabindex");
+}
+$("view").onclick = () => {
+  setView(!compact);
+  try { localStorage.setItem(VIEW_KEY, compact ? "1" : ""); } catch {}
+};
+$("panels").addEventListener("click", event => {
+  const card = event.target.closest("ol > li > a, .gig");
+  if (!compact || !card || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!card.classList.contains("open")) { event.preventDefault(); card.classList.add("open"); }
+  else if (card.matches(".gig") && !event.target.closest("a")) card.classList.remove("open");
+});
+$("panels").addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.matches(".gig")) event.target.click();
+});
+try { setView(localStorage.getItem(VIEW_KEY) === "1"); } catch {}
 
 // Zoom: makes the stories smaller or larger, and remembers the choice on this device.
 const ZOOMS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5], ZOOM_KEY = "news-zoom";
