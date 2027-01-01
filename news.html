@@ -52,6 +52,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .compact ol>li>.open{display:block}
 @media(min-width:700px){.compact main{max-width:1120px}.compact ol{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.compact ol>li{margin:0}}
 .news{cursor:pointer}
+.seeking:not(.has-photo)>.poster{align-content:center}
+.seeking:not(.has-photo)>.poster::after{content:"Finding the photo…";font-size:.82rem;font-weight:400;opacity:.85}
+.compact .seeking>.poster::after{display:none}
 .news>.poster{font-size:2.8rem}
 @media(max-width:699px){.news>.poster{aspect-ratio:16/5}}
 .news:not(.open) .more,.news.open.longer .short{display:none}
@@ -620,8 +623,13 @@ function readArticle(body, story) {
 }
 
 const PAGE_ROUTES = [ROUTES[0], ROUTES[1], ROUTES[2], url => "https://api.microlink.io/?url=" + encodeURIComponent(url)];
-const routeScore = {};  // publisher -> how each route has done, so the best one goes first
+// publisher -> how each route has done. Remembered between visits, so the first story does not have to find out again.
+const ROUTE_KEY = "news-routes";
+let routeScore = {};
+try { routeScore = JSON.parse(localStorage.getItem(ROUTE_KEY)) || {}; } catch {}
+const NEXT_HELPER = 1500;  // no answer by then: ask the next one as well
 const REST = 45000;  // a helper that failed twice is often just busy, so it gets a short rest and then another chance
+const restUntil = {};
 async function readVia(i, story) {
   const reply = await fetch(PAGE_ROUTES[i](story.link), {signal: AbortSignal.timeout(12000), credentials: "omit"});
   if (!reply.ok) throw new Error("HTTP " + reply.status);
@@ -640,21 +648,35 @@ async function fetchNow(story, showAnswer) {
     setTimeout(finished, 10000);
   });
 }
-async function fetchArticle(story) {
-  const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0), rest = scores.rest ||= [];
-  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2 || Date.now() > rest[i] || PAGE_ROUTES.length === 1).sort((a, b) => scores[b] - scores[a] || a - b);
-  for (const i of order) {
-    try {
-      const article = await readVia(i, story);
-      scores[i] = Math.min(Math.max(scores[i], 0) + 1, 3);
-      return article;
-    } catch (error) {
-      scores[i] = Math.max(scores[i] - 1, -2);
-      rest[i] = i ? Date.now() + REST : Infinity;  // a site that blocks direct reading will not change its mind
-      story.problem = error.message;
-    }
-  }
-  return null;
+function fetchArticle(story) {
+  const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0), rest = restUntil[story.source] ||= [];
+  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2 || Date.now() > (rest[i] || 0) || PAGE_ROUTES.length === 1)
+    .sort((a, b) => scores[b] - scores[a] || a - b);
+  return new Promise(resolve => {
+    let waiting = 0, done = false, timer;
+    const finish = article => { done = true; clearTimeout(timer); resolve(article); };
+    const askNext = () => {
+      if (done) return;
+      clearTimeout(timer);
+      if (!order.length) { if (!waiting) finish(null); return; }
+      const i = order.shift();
+      waiting++;
+      readVia(i, story).then(article => {
+        scores[i] = Math.min(Math.max(scores[i], 0) + 1, 3);
+        if (!done) finish(article);
+      }, error => {
+        scores[i] = Math.max(scores[i] - 1, -2);
+        rest[i] = i ? Date.now() + REST : Infinity;  // a site that blocks direct reading will not change its mind
+        story.problem = error.message;
+      }).finally(() => {
+        waiting--;
+        try { localStorage.setItem(ROUTE_KEY, JSON.stringify(routeScore)); } catch {}
+        askNext();
+      });
+      if (order.length) timer = setTimeout(askNext, NEXT_HELPER);
+    };
+    askNext();
+  });
 }
 
 // Remember articles already read, so reopening the page is quick and the helpers are not overused.
@@ -749,6 +771,7 @@ function enrich() {  // two at a time, and only for the tab being read
       if (article) remember(story.link, article);
       else if (done === fill && !job.again) {  // try once more after the helpers have rested
         job.again = true;
+        card.classList.remove("seeking");
         setTimeout(() => { if (card.isConnected && queues.includes(queue)) { queue.push(job); enrich(); } }, REST + 1000);
         return;
       }
@@ -792,7 +815,7 @@ async function dropLogo(card, image) {
 }
 function fill(card, story, article) {
   const waiting = card.querySelector(".wait");
-  if (article !== null || !queued.has(card)) waiting?.remove();
+  if (article !== null || !queued.has(card)) { waiting?.remove(); card.classList.remove("seeking"); }
   const image = realPhoto(story.image, story) || realPhoto(article?.image, story);
   if (image) {
     if (image === story.image && story.credit) addFirstPhoto(card, [{src: image, ...story.credit}]);
@@ -825,6 +848,9 @@ function el(tag, text, className) {
   return node;
 }
 function show(index, {stories, note}) {
+  // The newest story often has no photo ready yet, so the newest one that has goes on top.
+  const top = SECTIONS[index].big ? 0 : stories.findIndex(s => realPhoto(s.image, s) || realPhoto(articles[s.link]?.image, s));
+  if (top > 0) stories = [stories[top], ...stories.filter((_, i) => i !== top)];
   queues[index] = [];
   const list = el("ol");
   for (const s of stories) {
@@ -849,6 +875,7 @@ function show(index, {stories, note}) {
     else {
       bar.before(el("p", "Loading more…", "wait"));
       queued.add(card);
+      card.classList.add("seeking");
       fill(card, s, null);
       queued.delete(card);
       queues[index].push({story: s, card});
