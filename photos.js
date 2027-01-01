@@ -6,7 +6,7 @@ module.exports = async function findPhotos(data) {
   const timeLeft = () => Date.now() - started < LIMIT;
   const COMMON = /^(the|and|for|with|from|world|tour|concert|live|singapore|asia|2026|2027|musical|festival|show|event|art|week)$/;
   const keys = name => [...new Set(name.toLowerCase().replace(/['’]s\b/g, "").match(/[a-z0-9]{3,}/g) || [])].filter(w => !COMMON.test(w));
-  const NOT_PHOTO = /logo|icon|sprite|placeholder|default|avatar|banner-ad|qr-?code|\.svg/i;
+  const NOT_PHOTO = /logo|icon|sprite|placeholder|default|avatar|eligibility|banner-ad|qr-?code|\.svg/i;
 
   const pages = new Map();
   const readPage = address => {
@@ -80,10 +80,16 @@ module.exports = async function findPhotos(data) {
   const dates = {};
   function readDates(doc, event) {
     if (event.runs.length !== 1 || !/^https:\/\/www\.gardensbythebay\.com\.sg\/.*\/calendar-of-events\//.test(event.info)) return;
-    const text = doc.body.textContent.replace(/\s+/g, " "), at = text.search(/Date (?:&|and) Time/i), day = "(\\d{1,2} [A-Z][a-z]{2,8} 20\\d\\d)";
-    const found = at >= 0 && text.slice(at, at + 200).match(new RegExp(`${day}\\s*(?:-|–|to)\\s*(?:[A-Z][a-z]{2,8},? )?${day}`));
-    const times = found ? [found[1], found[2]].map(d => Date.parse(d + " 12:00 +0800")) : [], run = times.every(t => t > 0) && times.map(ymd);
-    if (!run?.length || run[0] > run[1]) { report.push(`DATES   ${event.name}: not found on the organiser's page`); return; }
+    const text = doc.body.textContent.replace(/\s+/g, " "), day = "(\\d{1,2} [A-Z][a-z]{2,8})";
+    // "Mon, 8 Jun 2026 - Sun, 4 Jul 2027" or, within one year, "Fri, 15 Jan - Sun, 28 Feb 2027"
+    const found = text.match(new RegExp(`\\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? ${day}(?: (20\\d\\d))?\\s*(?:-|–|to)\\s*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? ${day} (20\\d\\d)`));
+    const times = found ? [`${found[1]} ${found[2] || found[4]}`, `${found[3]} ${found[4]}`].map(d => Date.parse(d + " 12:00 +0800")) : [];
+    const run = times.every(t => t > 0) && times.map(ymd), [start, end] = event.runs[0];
+    if (!run?.length || run[0] > run[1] || run[0] > end || run[1] < start) {  // no dates, or those of something else on the page
+      const at = Math.max(0, text.search(/Date (?:&|and) Time/i));
+      report.push(`DATES   ${event.name}: not found on the organiser's page: ${text.slice(at, at + 110)}`);
+      return;
+    }
     const same = run.join() === event.runs[0].join();
     report.push(`DATES   ${event.name}: ${same ? "correct" : `list says ${event.runs[0].join(" to ")}, organiser says ${run.join(" to ")}, so that is used`}`);
     dates[event.name] = run;
