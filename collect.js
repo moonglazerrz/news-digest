@@ -38,8 +38,8 @@ async function collect(prepare = async () => {}) {
     });
     const pictures = await page.evaluate(findPhotos, found.data);
     found.data.photos = pictures.photos;
-    for (const {link, src} of pictures.stories) {
-      for (const {stories} of Object.values(found.data.sections)) for (const s of stories) if (s.link === link) s.image = src;
+    for (const {link, src, credit} of pictures.stories) {
+      for (const {stories} of Object.values(found.data.sections)) for (const s of stories) if (s.link === link) Object.assign(s, {image: src, credit});
     }
     found.report.push(...pictures.report);
     return found;

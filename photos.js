@@ -47,12 +47,25 @@ module.exports = async function findPhotos(data) {
     [/Sands/, "Marina Bay Sands"], [/National Stadium/, "National Stadium, Singapore"], [/Indoor Stadium/, "Singapore Indoor Stadium"], [/Suntec/, "Suntec Singapore Convention and Exhibition Centre"],
     [/Singapore Expo/, "Singapore Expo"], [/Esplanade/, "Esplanade – Theatres on the Bay"], [/Chinatown/, "Chinatown, Singapore"], [/F1 Pit/, "Marina Bay Street Circuit"], [/Sentosa/, "Sentosa"]];
 
+  // A logo or drawing is mostly one flat colour. A photo is not.
+  function isPlain(bitmap) {
+    const canvas = new OffscreenCanvas(48, 27), draw = canvas.getContext("2d"), count = new Map();
+    draw.drawImage(bitmap, 0, 0, 48, 27);
+    const {data} = draw.getImageData(0, 0, 48, 27);
+    for (let i = 0; i < data.length; i += 4) {
+      const colour = [data[i], data[i + 1], data[i + 2]].map(v => Math.round(v / 12)).join();
+      count.set(colour, (count.get(colour) || 0) + 1);
+    }
+    return Math.max(...count.values()) > 0.7 * 48 * 27;
+  }
+  const plain = new Set();
   const checked = new Map();
   const works = src => {
     if (!checked.has(src)) checked.set(src, (async () => {
       const reply = await fetch(src, {signal: AbortSignal.timeout(15000), credentials: "omit", referrerPolicy: "no-referrer"});
       if (!reply.ok) return false;
       const size = await createImageBitmap(await reply.blob());
+      if (isPlain(size)) { plain.add(src); return false; }
       return size.width >= 300 && size.width / size.height > 0.5 && size.width / size.height < 4;
     })().catch(() => false));
     return checked.get(src);
@@ -99,17 +112,41 @@ module.exports = async function findPhotos(data) {
       }],
     ]));
   }
-  // Stories whose feed has no picture: use the main picture of the story page.
-  const stories = [], bare = [...new Map(Object.values(data.sections).flatMap(s => s.stories).filter(s => !s.image && !isGoogle(s.link)).map(s => [s.link, s])).values()];
-  for (const story of bare) {
+  // Every story's picture is checked. Without a real photo, try the story page, then a file photo of the person or company named.
+  const FAMOUS = /politician|president|prime minister|premier|chancellor|leader|monarch|king of|queen of|pope|secretary|company|corporation|conglomerate|airline|automaker|manufacturer|organi[sz]ation|cartel|agency|central bank/i;
+  async function filePhoto(story) {
+    const head = new Set(story.title.match(/[A-Z][\w’'-]{2,}/g) || []);
+    const names = (story.summary + " " + story.title).match(/\b[A-Z][a-zé’'-]+(?: [A-Z][a-zé’'-]+){1,3}/g) || [];
+    for (const name of new Set(names.flatMap(n => [n, n.split(" ").slice(-2).join(" ")]))) {
+      if (!head.has(name.split(" ").pop())) continue;
+      for (const photo of await wikipedia(name, FAMOUS)) {
+        if (await works(photo.src)) return {src: photo.src, credit: {credit: `File photo: ${photo.title}, Wikipedia`, link: photo.link}};
+      }
+    }
+  }
+  const stories = [], without = [];
+  const all = Object.values(data.sections).flatMap(s => s.stories), shared = src => all.some((s, i) => s.image === src && all.findIndex(t => t.image === src) !== i && s.link !== all.find(t => t.image === src).link);
+  for (const story of new Map(all.map(s => [s.link, s])).values()) {
     jobs.push(async () => {
-      const src = timeLeft() && (await fetchArticle(story))?.image;
-      if (src) stories.push({link: story.link, src});
+      if (!timeLeft()) return;
+      // A picture this job cannot open may still open for a reader, so a feed's picture only goes if it is really a logo.
+      if (story.image && !shared(story.image) && (await works(story.image) || !plain.has(story.image))) return;
+      let why = story.image ? "feed picture is a logo" : "no picture in the feed", found;
+      if (!isGoogle(story.link)) {
+        const article = await fetchArticle(story), src = article && realPhoto(article.image, story);
+        if (src && await works(src)) found = {src};
+        else why += !article ? ", story page could not be read" : !article.image ? ", none on the story page" : `, ${plain.has(src) || !src ? "logo" : "unusable"} on the story page: ${article.image}`;
+      }
+      found ||= await filePhoto(story).catch(() => undefined);
+      stories.push({link: story.link, src: found?.src || "", credit: found?.credit});
+      without.push(`${found?.credit ? "FILE PIC" : found ? "PAGE PIC" : "NO PIC  "}  ${story.source}: ${story.title.slice(0, 60)}: ${found && !found.credit ? "story page" : why}`);
     });
   }
   const worker = async () => { for (let job; (job = jobs.shift());) await job(); };
   await Promise.all([1, 2, 3, 4, 5].map(worker));
   report.sort();
-  report.push(`Story pictures: found ${stories.length} of ${bare.length} that were missing.`);
+  report.push(...without.sort());
+  const count = kind => without.filter(line => line.startsWith(kind)).length;
+  report.push(`Story pictures: ${all.length} stories. From story pages: ${count("PAGE")}. File photos: ${count("FILE")}. None: ${count("NO PIC")}.`);
   return {photos, stories, report};
 };

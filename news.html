@@ -27,7 +27,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .windows button{min-height:44px;border-radius:999px;font-size:.92rem;font-weight:600}
 .windows [aria-pressed=true]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);color:var(--link)}
 .window-dates{color:var(--muted);font-size:.9rem;margin:0 0 10px}
-.gig{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.card{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .gig .line{margin:0 0 6px}
 .poster{display:grid;place-items:center;width:100%;aspect-ratio:16/9;padding:12px;text-align:center;font-size:1.5rem;font-weight:700;color:#fff;background:linear-gradient(135deg,#3b1f6b,#a3195b)}
 .has-photo .poster{display:none}
@@ -42,7 +42,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .compact #hint{display:block}
 .compact ol>li{margin:0 0 7px}
 .compact ol>li>:not(.open){cursor:pointer}
-.compact ol>li>:is(.has-photo,.gig):not(.open){display:grid;grid-template-columns:104px 1fr;align-items:center}
+.compact ol>li>.card:not(.open){display:grid;grid-template-columns:104px 1fr;align-items:center}
 .compact ol>li>:not(.open) :is(.photo,.poster){aspect-ratio:auto;width:104px;height:0;min-height:max(100%,82px);font-size:.68rem;padding:4px;overflow:hidden}
 .compact ol>li>:not(.open) .photo{padding:0}
 .compact ol>li>:not(.open)>.body{padding:9px 12px}
@@ -51,12 +51,19 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .compact ol>li>:not(.open) .when{margin:0;font-size:.88rem}
 .compact ol>li>.open{display:block}
 @media(min-width:700px){.compact main{max-width:1120px}.compact ol{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.compact ol>li{margin:0}}
+.news{cursor:pointer}
+.news>.poster{font-size:2.8rem}
+@media(max-width:699px){.news>.poster{aspect-ratio:16/5}}
+.news:not(.open) .more,.news.open.longer .short{display:none}
+.news .more .buttons{margin:4px 0 12px}
+.toggle{display:block;width:100%;margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--link);font-size:.92rem;font-weight:600;min-height:44px;padding:8px 0 0}
+.compact .news:not(.open)>.poster{font-size:1.9rem}
 .credit{color:var(--muted);font-size:.8rem;margin:10px 0 0}
 li .credit a{display:inline;background:none;border:0;border-radius:0;color:var(--link);text-decoration:underline}
 li .buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
 li .buttons a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:600;font-size:.95rem}
 li .buttons a.buy{background:var(--link);border-color:var(--link);color:var(--on)}
-@media(min-width:700px){.gig{display:grid;grid-template-columns:270px 1fr;align-items:start}}
+@media(min-width:700px){.card{display:grid;grid-template-columns:270px 1fr;align-items:start}}
 .also{font-size:.84rem;font-weight:600;margin:0 0 8px}
 .note{background:var(--note);border-radius:10px;padding:10px 12px;font-size:.9rem;margin:0 0 10px}
 details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:.88rem;overflow-wrap:anywhere}
@@ -74,7 +81,6 @@ li ul{list-style:none;margin:0 0 10px;padding:0;font-size:.95rem}
 li ul li{margin:0 0 7px}
 .line{display:grid;grid-template-columns:1.45em 1fr;gap:6px}
 .wait{color:var(--muted);font-size:.84rem}
-@media(min-width:700px){li .has-photo{display:grid;grid-template-columns:270px 1fr;align-items:start}}
 .meta{color:var(--muted);font-size:.84rem}
 .src{color:#fff;border-radius:5px;padding:2px 7px;font-weight:600;margin-right:6px}
 </style>
@@ -93,7 +99,7 @@ li ul li{margin:0 0 7px}
     </div>
   </div>
   <div class="tabs" id="tabs" role="tablist" aria-label="News sections"></div>
-  <p id="hint">Tap a card to see more. Tap a news story again to open it.</p>
+  <p id="hint">Tap a card to see more. Tap it again to close it.</p>
   <div id="panels"></div>
   <details id="problem" hidden><summary>What went wrong</summary><div id="reasons"></div></details>
 </main>
@@ -263,10 +269,12 @@ const longDay = time => sgt(time, {weekday: "long", day: "numeric", month: "long
 const clock = time => sgt(time, {hour: "numeric", minute: "2-digit", hour12: true});
 
 function clean(text) {
-  const plain = new DOMParser().parseFromString(text || "", "text/html").body.textContent;
+  const spaced = (text || "").replace(/([a-z0-9])(<\/(?:p|li|h\d|div)>)/gi, "$1. $2").replace(/<\/(?:p|li|h\d|div)>|<br[^>]*>/gi, "$& ");
+  const plain = new DOMParser().parseFromString(spaced, "text/html").body.textContent;
   return plain.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 function sentences(text) {
+  text = text.replace(/([a-z0-9)%]["”’]?[.!?]["”’]?)(?=[A-Z“‘])/g, "$1 ");  // some feeds lose the space between paragraphs
   const out = [];
   let start = 0;
   for (const m of text.matchAll(/[.!?]["'’”]?(?=\s+[A-Z"'‘“])/g)) {
@@ -279,6 +287,26 @@ function sentences(text) {
   return out.filter(Boolean);
 }
 // Whole sentences up to the limit, or a trimmed first sentence.
+// Leaves out openings such as "SINGAPORE: ", "KUALA LUMPUR, Dec 30 — " or "Dec 31 - ".
+const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?";
+const DATELINE = new RegExp(`^(?:[A-Z][A-Z .'’/-]{2,40}(?:,\\s*[A-Z][A-Za-z. ]*(?:\\d{1,2})?){0,3}|${MONTH} \\d{1,2})(?::|\\s+[-–—])\\s+`);
+const noDateline = text => text.replace(DATELINE, "");
+// One short line for the card: the first sentence that adds to the headline, without its trailing extras.
+function concise(text, title) {
+  const all = sentences(noDateline(text)), head = words(title);
+  const adds = s => { const w = words(s); return s.length >= 40 && [...w].filter(x => head.has(x)).length / Math.max(1, w.size) < 0.7; };
+  let line = all.find(adds) || all[0] || "";
+  if (line.length > 130) {
+    for (const cut of [...line.matchAll(/,?\s+[-–—]\s+|,\s+(?=(?:including|which|where|who|while|with|as|after|[a-z]+ing)\b)/g)].reverse()) {
+      const rest = line.slice(cut.index), kept = line.slice(0, cut.index);
+      if (/^,\s+(which|who|where)\b.*,/.test(rest)) continue;  // the sentence goes on after this part
+      if (kept.length >= 50 && kept.length <= 170 && balanced(kept) && !/\b(but|not|no|never|den(?:y|ies|ied)|although|unless|if|except)\b/i.test(rest)) { line = kept + "."; if (kept.length <= 130) break; }
+    }
+  }
+  return line.length > 190 ? line.slice(0, 180).replace(/[,;:]?\s+\S*$/, "") + "…" : line;
+}
+// A sentence cut out of the middle of a quote makes no sense by itself.
+const balanced = text => (text.match(/"/g) || []).length % 2 === 0 && (text.match(/“/g) || []).length === (text.match(/”/g) || []).length;
 function shorten(text, limit = 320) {
   text = text.replace(/\s*Read more (at|on) \S+\.com\.?\s*$/i, "");
   let short = "";
@@ -290,11 +318,18 @@ function shorten(text, limit = 320) {
 }
 
 function webImage(address, base) {
+  if (!(address || "").trim()) return "";  // otherwise this would become the address of the page itself
   try {
     const url = new URL((address || "").trim(), base);
     if (url.protocol === "http:") url.protocol = "https:";
     return url.protocol === "https:" ? url.href : "";
   } catch { return ""; }
+}
+// Publishers use their logo when a story has no photo. A picture shared by several stories is one of those too.
+const LOGO = /logo|default|placeholder|fallback|favicon|no-?image|social-?share|share-?image|\.svg/i;
+function realPhoto(image, story) {
+  if (!image || image === story.link || LOGO.test(image.split("?")[0].split("/").slice(-2).join("/"))) return "";
+  return Object.entries(articles).some(([link, a]) => link !== story.link && a?.image === image) ? "" : image;
 }
 const imageIn = markup => webImage(new DOMParser().parseFromString(markup || "", "text/html").querySelector("img")?.getAttribute("src"));
 function feedImage(item) {
@@ -526,8 +561,8 @@ function makeNote(results, chosen, ranked) {
 const NOT_NEWS = /subscribe|newsletter|sign up|log in|download (our|the) app|follow us|read more|also read|related:|copyright|all rights reserved|ai[- ]generated|generated by an ai|telegram|whatsapp channel|advertisement|^source:|^photo:/i;
 function keyPoints(paragraphs, story) {
   const known = [story.title, story.summary].map(words), list = [], count = new Map();
-  for (const p of paragraphs.slice(0, 30)) for (const text of sentences(p)) {
-    if (text.length >= 45 && text.length <= 260 && /[.!?]["'’”]?$/.test(text)) list.push({text, set: words(text), at: list.length});
+  for (const p of paragraphs.slice(0, 30)) for (const text of sentences(noDateline(p))) {
+    if (balanced(text) && text.length >= 45 && text.length <= 260 && /[.!?]["'’”]?$/.test(text)) list.push({text, set: words(text), at: list.length});
   }
   for (const {set} of list) for (const w of set) count.set(w, (count.get(w) || 0) + 1);
   const overlap = (a, b) => [...a].filter(w => b.has(w)).length / Math.max(1, Math.min(a.size, b.size));
@@ -676,6 +711,7 @@ function enrich() {  // two at a time, and only for the tab being read
     }).finally(() => { working--; enrich(); });
   }
 }
+const queued = new WeakSet();  // cards still waiting for their story page
 function addPhoto(card, image, onFail) {
   if (!image || card.querySelector(".photo")) return;
   const photo = el("img", "", "photo");
@@ -690,20 +726,26 @@ function addPhoto(card, image, onFail) {
   card.prepend(photo);
 }
 function fill(card, story, article) {
-  card.querySelector(".wait")?.remove();
-  const image = story.image || article?.image;
-  addPhoto(card, image, () => {
-    if (story.image && article?.image && article.image !== story.image) fill(card, {...story, image: ""}, article);
-  });
-  const text = card.querySelector("p"), used = new Set();
-  const about = article?.about.length > story.summary.length ? shorten(article.about) : story.summary;
-  emojiLine(text, about || "Tap to read the full story.", used, "📝");
-  if (!article) return;
-  if (article.points.length && !card.querySelector("ul")) {
+  const waiting = card.querySelector(".wait");
+  if (article !== null || !queued.has(card)) waiting?.remove();
+  const image = realPhoto(story.image, story) || realPhoto(article?.image, story);
+  if (image) {
+    if (image === story.image && story.credit) addFirstPhoto(card, [{src: image, ...story.credit}]);
+    else addPhoto(card, image, () => { if (image === story.image) fill(card, {...story, image: ""}, article); });
+  }
+  const short = card.querySelector(".short"), full = card.querySelector(".full"), used = new Set();
+  const about = noDateline(article?.about.length > story.summary.length ? shorten(article.about) : story.summary);
+  const line = concise(story.summary || about, story.title) || "Open the story to read it.";
+  emojiLine(short, line, used, "📝");
+  card.querySelector(".poster").textContent = short.firstChild.textContent;
+  const longer = about.length > line.length + 15;
+  card.classList.toggle("longer", longer);
+  full.hidden = !longer;
+  if (longer) { used.clear(); emojiLine(full, about, used, "📝"); }
+  if (article?.points.length && !card.querySelector("ul")) {
     const list = el("ul");
-    list.append(...article.points.map(point =>
-      emojiLine(el("li"), point.replace(/^[A-Z][A-Z ,.'’/-]{2,40}:\s+/, ""), used, "🔹")));
-    text.after(list);
+    list.append(...article.points.filter(balanced).map(point => emojiLine(el("li"), noDateline(point), used, "🔹")));
+    full.after(list);
   }
 }
 
@@ -717,22 +759,31 @@ function show(index, {stories, note}) {
   queues[index] = [];
   const list = el("ol");
   for (const s of stories) {
-    const link = el("a"), body = el("div", "", "body"), meta = el("span", "", "meta"), badge = el("span", s.source, "src"), row = el("li");
-    link.href = s.link; link.target = "_blank"; link.rel = "noopener noreferrer";
+    const card = el("article", "", "card news"), body = el("div", "", "body"), meta = el("span", "", "meta"), badge = el("span", s.source, "src"), row = el("li");
+    const more = el("div", "", "more"), bar = el("div", "", "buttons"), read = el("a", "📖 Read full story", "buy"), toggle = el("button", "▾ Show more", "toggle");
+    const poster = el("div", "", "poster");
+    poster.style.background = `linear-gradient(135deg, ${SOURCES[s.source][1]}, #20242e)`;
+    poster.setAttribute("aria-hidden", "true");
+    read.href = s.link; read.target = "_blank"; read.rel = "noopener noreferrer";
+    toggle.type = "button"; toggle.setAttribute("aria-expanded", "false");
     badge.style.background = SOURCES[s.source][1];
     meta.append(badge, `${sgt(s.time, {day: "numeric", month: "short"})}, ${clock(s.time)}`);
-    body.append(el("h2", s.title), el("p"), meta);
+    bar.append(read);
+    more.append(el("p", "", "full"), bar);
+    body.append(el("h2", s.title), el("p", "", "short"), more, meta, toggle);
     if (s.also?.length) meta.before(el("div", `🔥 Big story: also in ${s.also.join(", ")}`, "also"));
-    link.append(body);
+    card.append(poster, body);
+    if (compact) card.tabIndex = 0;
     const known = articles[s.link];
-    if (known) fill(link, s, known);
-    else if (isGoogle(s.link)) fill(link, s, null);
+    if (known || isGoogle(s.link)) fill(card, s, known || null);
     else {
-      fill(link, s, null);
-      meta.before(el("p", "Loading more…", "wait"));
-      queues[index].push({story: s, card: link});
+      bar.before(el("p", "Loading more…", "wait"));
+      queued.add(card);
+      fill(card, s, null);
+      queued.delete(card);
+      queues[index].push({story: s, card});
     }
-    row.append(link); list.append(row);
+    row.append(card); list.append(row);
   }
   $("panel-" + index).replaceChildren(...(note ? [el("p", "⚠️ " + note, "note")] : []), list);
   enrich();
@@ -824,7 +875,7 @@ function addFirstPhoto(card, choices, otherwise) {
   });
 }
 function placeCard(index, {name, title, poster, lines, buttons, image, page}) {
-  const row = el("li"), card = el("article", "", "gig"), body = el("div", "", "body"), bar = el("div", "", "buttons");
+  const row = el("li"), card = el("article", "", "card gig"), body = el("div", "", "body"), bar = el("div", "", "buttons");
   body.append(el("h2", title));
   for (const [icon, text] of lines) {
     if (!text) continue;
@@ -1059,27 +1110,33 @@ SECTIONS.forEach(({icon, name}, i) => {
 });
 $("refresh").onclick = () => load(active, true);
 
-// "More news": a compact list. The first tap on a card opens its summary, the next one opens the story.
+// "More news": a compact list of small pictures and headlines. Tapping a card opens or closes it.
 const VIEW_KEY = "news-compact";
+function openCard(card, open) {
+  card.classList.toggle("open", open);
+  const toggle = card.querySelector(".toggle");
+  if (!toggle) return;
+  toggle.textContent = open ? "▴ Show less" : "▾ Show more";
+  toggle.setAttribute("aria-expanded", open);
+}
 function setView(on) {
   compact = on;
   document.documentElement.classList.toggle("compact", on);
   $("view").setAttribute("aria-pressed", on);
-  for (const card of document.querySelectorAll(".open")) card.classList.remove("open");
-  for (const card of document.querySelectorAll(".gig")) on ? card.tabIndex = 0 : card.removeAttribute("tabindex");
+  for (const card of document.querySelectorAll(".open")) openCard(card, false);
+  for (const card of document.querySelectorAll(".card")) on ? card.tabIndex = 0 : card.removeAttribute("tabindex");
 }
 $("view").onclick = () => {
   setView(!compact);
   try { localStorage.setItem(VIEW_KEY, compact ? "1" : ""); } catch {}
 };
 $("panels").addEventListener("click", event => {
-  const card = event.target.closest("ol > li > a, .gig");
-  if (!compact || !card || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (!card.classList.contains("open")) { event.preventDefault(); card.classList.add("open"); }
-  else if (card.matches(".gig") && !event.target.closest("a")) card.classList.remove("open");
+  const card = event.target.closest(compact ? ".card" : ".news");
+  if (!card || event.target.closest("a") || String(getSelection())) return;
+  openCard(card, !card.classList.contains("open"));
 });
 $("panels").addEventListener("keydown", event => {
-  if (event.key === "Enter" && event.target.matches(".gig")) event.target.click();
+  if (event.key === "Enter" && event.target.matches(".card")) event.target.click();
 });
 try { setView(localStorage.getItem(VIEW_KEY) === "1"); } catch {}
 
