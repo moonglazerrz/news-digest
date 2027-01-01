@@ -26,6 +26,18 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--link);outline-offse
 .windows{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .windows button{min-height:44px;border-radius:999px;font-size:.92rem;font-weight:600}
 .windows [aria-pressed=true]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);color:var(--link)}
+.finder{display:flex;gap:8px;margin:0 0 10px}
+.finder input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 14px}
+.finder input:focus-visible{outline:3px solid var(--link);outline-offset:1px}
+.finder button{background:var(--link);border-color:var(--link);color:var(--on);font-weight:600}
+.windows:empty{display:none}
+@media(max-width:699px){.kinds,.saved{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px 10px;padding:2px 14px}.kinds>*,.saved>*{flex:none}.kinds::-webkit-scrollbar,.saved::-webkit-scrollbar{display:none}}
+.chip{display:inline-flex}
+.chip button:first-child{border-radius:999px 0 0 999px;border-right:0;padding-right:8px}
+.chip button:last-child{border-radius:0 999px 999px 0;min-width:44px;padding:0 10px;color:var(--muted)}
+.elsewhere::before{content:"Look for more:";align-self:center;color:var(--muted);font-size:.9rem}
+.elsewhere{margin-top:12px}
+.elsewhere a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--link);font-size:.92rem;font-weight:600;text-decoration:none}
 .still{font-size:1.15rem;margin:22px 0 4px}
 .window-dates{color:var(--muted);font-size:.9rem;margin:0 0 10px}
 .card{overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -128,6 +140,9 @@ const SOURCES = {
   "AsiaOne": ["asiaone.com", "#b5121b"],
   "Mothership": ["mothership.sg", "#0b6464"],
   "CNA Lifestyle": ["channelnewsasia.com", "#a3195b"],
+  "PV Magazine": ["pv-magazine.com", "#8a4b00"],
+  "PV Tech": ["pv-tech.org", "#1f5f3a"],
+  "Utility Dive": ["utilitydive.com", "#2b4a7f"],
 };
 const CNA_FEED = "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=";
 const CNBC_FEED = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=";
@@ -188,6 +203,16 @@ const SECTIONS = [
     big: /\b(new|opens?|opening|first|michelin|free|best|guide|sale|festival|popular|closing|2027|2028)\b/gi},
   {icon: "🎤", name: "Concerts", own: loadGigs, feeds: []},
   {icon: "🎫", name: "SG Events", own: loadEvents, feeds: []},
+  {icon: "🔍", name: "Search", own: loadSearch, feeds: []},
+  {icon: "🎟️", name: "Eventbrite", own: loadTickets, feeds: []},
+];
+// Read only by the scheduled job, so that the Search tab has more stories to look through.
+const LIBRARY_FEEDS = [
+  ["CNA", CNA_FEED + "6511"], ["CNA", CNA_FEED + "6936"], ["CNA", CNA_FEED + "10296"],
+  ...["business", "asia", "tech", "sport", "life"].map(part => ["The Straits Times", `https://www.straitstimes.com/news/${part}/rss.xml`]),
+  ["BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"], ["BBC", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"],
+  ["The Guardian", "https://www.theguardian.com/environment/energy/rss"],
+  ["PV Magazine", "https://www.pv-magazine.com/feed/"], ["PV Tech", "https://www.pv-tech.org/feed/"], ["Utility Dive", "https://www.utilitydive.com/feeds/news/"],
 ];
 
 // ---- Concerts ----
@@ -278,6 +303,8 @@ const ROUTES = [
   url => "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url),
 ];
 const PER_SECTION = 10, HOUR = 3600e3, SAVE_KEY = "news-section-";
+// Publishers found by a search are not in the list above, so they get a steady colour of their own.
+const colourOf = source => SOURCES[source]?.[1] || `hsl(${[...source].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 7)} 45% 32%)`;
 // Only link to the publisher itself, whatever a helper sends back.
 function ownLink(link, source) {
   try {
@@ -452,13 +479,13 @@ let blocked = false;
 document.addEventListener("securitypolicyviolation", e => { if (/connect|default/.test(e.effectiveDirective)) blocked = true; });
 
 // Start each route a little after the last; the first good answer wins.
-async function race(url, parse) {
+async function race(url, parse, routes = ROUTES) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 25000);
   const host = route => new URL(route(url)).hostname;
-  const reasons = ROUTES.map(route => `${host(route)}: no answer in time`);
+  const reasons = routes.map(route => `${host(route)}: no answer in time`);
   try {
-    return {reasons: [], all: await Promise.any(ROUTES.map(async (route, i) => {
+    return {reasons: [], all: await Promise.any(routes.map(async (route, i) => {
       await new Promise(done => setTimeout(done, i * 2000));
       if (stop.signal.aborted) throw new Error("stopped");
       try {
@@ -902,7 +929,7 @@ function el(tag, text, className) {
 }
 function show(index, {stories, note}) {
   // The newest story often has no photo ready yet, so the newest one that has goes on top.
-  const top = SECTIONS[index].big ? 0 : stories.findIndex(s => realPhoto(s.image, s) || realPhoto(articles[s.link]?.image, s));
+  const top = SECTIONS[index].big || SECTIONS[index].own ? 0 : stories.findIndex(s => realPhoto(s.image, s) || realPhoto(articles[s.link]?.image, s));
   if (top > 0) stories = [stories[top], ...stories.filter((_, i) => i !== top)];
   queues[index] = [];
   const list = el("ol");
@@ -910,11 +937,11 @@ function show(index, {stories, note}) {
     const card = el("article", "", "card news"), body = el("div", "", "body"), meta = el("span", "", "meta"), badge = el("span", s.source, "src"), row = el("li");
     const more = el("div", "", "more"), bar = el("div", "", "buttons"), read = el("a", "📖 Read full story", "buy"), toggle = el("button", "▾ Show more", "toggle");
     const poster = el("div", "", "poster");
-    poster.style.background = `linear-gradient(135deg, ${SOURCES[s.source][1]}, #20242e)`;
+    poster.style.background = `linear-gradient(135deg, ${colourOf(s.source)}, #20242e)`;
     poster.setAttribute("aria-hidden", "true");
     read.href = s.link; read.target = "_blank"; read.rel = "noopener noreferrer";
     toggle.type = "button"; toggle.setAttribute("aria-expanded", "false");
-    badge.style.background = SOURCES[s.source][1];
+    badge.style.background = colourOf(s.source);
     meta.append(badge, `${sgt(s.time, {day: "numeric", month: "short"})}, ${clock(s.time)}`);
     bar.append(read);
     more.append(el("p", "", "full"), bar);
@@ -936,7 +963,8 @@ function show(index, {stories, note}) {
     }
     row.append(card); list.append(row);
   }
-  $("panel-" + index).replaceChildren(...(note ? [el("p", "⚠️ " + note, "note")] : []), list);
+  const panel = $("panel-" + index);
+  (panel.querySelector(".results") || panel).replaceChildren(...(note ? [el("p", "⚠️ " + note, "note")] : []), list);
   enrich();
 }
 function showProblem(index) {
@@ -1171,6 +1199,217 @@ async function loadGigs(index, fresh) {
   if (live.length || hosted) showGigs(index, topGigs(live));
   s.status = "The 10 biggest upcoming shows in Singapore, soonest first. " +
     (live.length ? `Checked for new shows ${sgt(checked, {day: "numeric", month: "short"})}, ${clock(checked)}.` : `List from ${GIGS_CHECKED}. Could not check for newer shows.`);
+}
+
+// ---- Search ----
+// Looks in two places: the stories this page has collected (always there), and a live news search (when a helper answers).
+const SEARCH_ROUTES = [ROUTES[3], ROUTES[1], ROUTES[2]];  // these sites never allow direct reading, and this order is the quickest
+const SAVED_KEY = "news-saved-searches", LAST_KEY = "news-last-search";
+const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const kept = (key, otherwise) => { try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; } };
+const query = {text: "", latest: false, local: false, ...kept(LAST_KEY, {})};
+let searchTurn = 0;
+const googleSearch = (text, span) => `https://news.google.com/rss/search?q=${encodeURIComponent(`${text} when:${span}`)}&hl=en-SG&gl=SG&ceid=SG:en`;
+const bingSearch = text => `https://www.bing.com/news/search?q=${encodeURIComponent(text)}&format=rss&cc=SG`;
+function publisher(link, name) {
+  const host = new URL(link).hostname.replace(/^www\./, "");
+  return Object.keys(SOURCES).find(source => name === source || (!isGoogle(link) && ownLink(link, source))) || name || host;
+}
+function parseSearch(body) {
+  let items;
+  if (body.trimStart().startsWith("{")) {  // rss2json
+    const data = JSON.parse(body);
+    if (data.status !== "ok") throw new Error(data.message || "helper could not read the search");
+    items = data.items.map(i => ({title: i.title, text: i.description, link: i.link, time: Date.parse((i.pubDate || "").replace(/^(\S+) (\S+)$/, "$1T$2Z")), image: i.thumbnail}));
+  } else {
+    const doc = new DOMParser().parseFromString(body, "text/xml");
+    if (doc.querySelector("parsererror") || !doc.querySelector("channel")) throw new Error("not a news search");
+    items = [...doc.querySelectorAll("item")].map(item => {
+      const get = name => [...item.children].find(node => node.localName === name)?.textContent.trim() || "";
+      return {title: get("title"), text: get("description"), link: get("link"), time: parseTime(get("pubDate")), image: get("Image"), name: get("Source")};
+    });
+  }
+  return items.flatMap(({title, text, link, time, image, name}) => {
+    try {
+      let url = new URL(link);
+      if (/(^|\.)bing\.com$/.test(url.hostname)) url = new URL(url.searchParams.get("url"));  // Bing wraps the publisher's link
+      if (!/^https?:$/.test(url.protocol) || !title || !time) return [];
+      const google = isGoogle(url.href), [, headline, from] = (google && clean(title).match(/^(.*\S)\s+-\s+([^-].*)$/)) || [, clean(title), name];
+      return [{title: headline, summary: google ? "" : shorten(clean(text)), link: url.href, time, image: google ? "" : webImage(image), source: publisher(url.href, from)}];
+    } catch { return []; }
+  });
+}
+// "solar panels" needs both words. Quotes keep a phrase together, and OR gives a choice.
+function matcher(text) {
+  const choices = text.split(/\s+OR\s+/).map(part => [...part.matchAll(/"([^"]+)"|([^\s"]+)/g)].map(m => (m[1] || m[2]).toLowerCase())
+    .filter((word, _, all) => all.length === 1 || !STOP.has(word))
+    .map(word => {
+      const safe = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (/[\u3040-\u9fff]/.test(word)) return new RegExp(safe, "i");  // Chinese and Japanese have no spaces between words
+      return new RegExp(`(?<![\\p{L}\\p{N}])${word.length > 3 ? safe.replace(/s$/, "") : safe + "(?![\\p{L}\\p{N}])"}`, "iu");
+    })).filter(words => words.length);
+  return text => choices.some(words => words.every(word => word.test(text)));
+}
+// Stories collected in the last two weeks, from every tab and a few more feeds.
+let library = {at: 0, stories: null};
+async function readLibrary() {
+  if (/^https?:$/.test(location.protocol) && Date.now() - library.at > HOUR / 2) {
+    library = {at: Date.now(), stories: fetch("archive.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : []).catch(() => [])};
+  }
+  const now = Object.values((await hostedNews())?.sections || {}).flatMap(s => s.stories);
+  return [...state.flatMap(s => s.stories), ...now, ...(await library.stories || [])];
+}
+// The words side by side, as typed, count for more than the same words far apart.
+const phrase = text => /"|\sOR\s/.test(text) ? matcher(text) : matcher(`"${text}"`);
+function rankSearch(lists, matches, latest, exact = matches) {
+  const merged = [];
+  for (const list of lists) list.forEach((s, i) => {
+    const age = (Date.now() - s.time) / (24 * HOUR);
+    if (!(age < 31 && age > -1)) return;
+    const points = 1 / (i + 2) + (exact(s.title) ? 0.6 : 0) + (matches(s.title) ? 0.1 : 0) + (matches(s.title + " " + s.summary) ? 0.3 : 0) - age / 60;
+    const same = merged.find(m => m.link === s.link || isDuplicate(m, s));
+    if (!same) { merged.push({...s, also: [], points: s.points, score: points}); return; }
+    same.score = Math.max(same.score, points) + (same.source === s.source ? 0 : 0.3);
+    if (same.source !== s.source && !same.also.includes(s.source)) same.also.push(s.source);
+    if (isGoogle(same.link) && !isGoogle(s.link)) {  // prefer the copy with a summary and a picture
+      const also = [...new Set([...same.also, same.source])].filter(name => name !== s.source);
+      Object.assign(same, {title: s.title, summary: s.summary, link: s.link, image: s.image, source: s.source, time: s.time, points: s.points, also});
+    }
+  });
+  return merged.sort(latest ? (a, b) => b.time - a.time : (a, b) => b.score - a.score).slice(0, PER_SECTION);
+}
+const isLocal = s => SINGAPORE.test(`${s.title} ${s.summary}`) || /\/singapore\/|\.sg\//i.test(s.link);
+async function runSearch(index, fresh) {
+  const turn = ++searchTurn, s = state[index], text = query.text.trim(), panel = $("panel-" + index);
+  const say = message => { s.status = message; if (active === index) showStatus(); };
+  drawSearch(index);
+  if (!text) {
+    panel.querySelector(".results").replaceChildren();
+    return say("Type anything to find news about it.");
+  }
+  keep(LAST_KEY, query);
+  say(`Searching for ${text}…`);
+  const wanted = query.local && !/singapore|s'pore/i.test(text) ? `${text} Singapore` : text, matches = matcher(text), exact = phrase(text), {latest} = query;
+  const urls = [googleSearch(wanted, latest ? "2d" : "30d"), bingSearch(wanted)];
+  if (fresh) urls.forEach(url => answers.delete(url));
+  const live = Promise.all(urls.map(url => readOnce(url, () => race(url, parseSearch, SEARCH_ROUTES))));
+  const own = (await readLibrary()).filter(story => {
+    return matches(story.title + " " + story.summary) && (!query.local || isLocal(story));
+  }).sort((a, b) => exact(b.title) - exact(a.title) || matches(b.title) - matches(a.title) || b.time - a.time);
+  if (turn !== searchTurn) return;
+  const first = rankSearch([own], matches, latest, exact);
+  show(index, {stories: first, note: first.length ? "" : "Looking for live results…"});
+  const found = await live;
+  if (turn !== searchTurn) return;
+  for (const [i, {all}] of found.entries()) if (!all.length) answers.delete(urls[i]);  // failed: ask again next time
+  s.results = found.map((r, i) => ({source: ["Google News", "Bing News"][i], url: urls[i], reasons: r.reasons}));
+  const answered = found.some(r => r.all.length);
+  let others = found.map(r => query.local ? r.all.filter(isLocal) : r.all);
+  if (latest) others = others.map(list => { const exact = list.filter(x => matches(x.title + " " + x.summary)); return exact.length >= 3 ? exact : list; });
+  const stories = rankSearch([...others, own], matches, latest, exact);
+  const note = !stories.length ? `Nothing found for ${text}. Try fewer words, or use the buttons below.`
+    : answered ? "" : "Live search did not answer, so these come from stories this page collected in the last 14 days. Tap Refresh to try again, or use the buttons below.";
+  show(index, {stories, note});
+  say(`${latest ? "Latest" : "Top"} ${stories.length} for ${text}, last 30 days${query.local ? ", Singapore only" : ""}. Checked ${clock(Date.now())}.`);
+}
+function drawSearch(index) {
+  const panel = $("panel-" + index), text = query.text.trim(), saved = kept(SAVED_KEY, []);
+  if (!panel.querySelector("form")) {
+    const form = el("form", "", "finder"), box = el("input"), go = el("button", "Search");
+    box.type = "search"; box.maxLength = 100; box.placeholder = "Type anything, like solar panels"; box.enterKeyHint = "search"; box.setAttribute("aria-label", "Search the news");
+    box.value = query.text;
+    form.append(box, go);
+    form.onsubmit = event => { event.preventDefault(); box.blur(); query.text = box.value; runSearch(index); };
+    panel.replaceChildren(form, el("div", "", "windows modes"), el("div", "", "windows saved"), el("div", "", "results"), el("div", "", "windows elsewhere"));
+  }
+  const box = panel.querySelector("input");
+  if (document.activeElement !== box) box.value = query.text;
+  const button = (label, pressed, act) => {
+    const node = el("button", label);
+    node.type = "button"; node.onclick = act;
+    if (pressed !== null) node.setAttribute("aria-pressed", pressed);
+    return node;
+  };
+  const change = part => () => { Object.assign(query, part, {text: box.value}); runSearch(index); };
+  panel.querySelector(".modes").replaceChildren(button("🔥 Top 10", !query.latest, change({latest: false})), button("🕐 Latest 10", query.latest, change({latest: true})),
+    button("🇸🇬 Singapore", query.local, change({local: !query.local})));
+  const search = word => () => { query.text = box.value = word; runSearch(index); };
+  const chips = saved.map(word => {
+    const chip = el("span", "", "chip"), remove = button("✕", null, () => { keep(SAVED_KEY, kept(SAVED_KEY, []).filter(w => w !== word)); drawSearch(index); });
+    remove.setAttribute("aria-label", `Remove ${word}`);
+    chip.append(button("⭐ " + word, word === text, search(word)), remove);
+    return chip;
+  });
+  if (text && !saved.includes(text)) chips.push(button("☆ Save this search", null, () => { keep(SAVED_KEY, [...kept(SAVED_KEY, []), text].slice(-12)); drawSearch(index); }));
+  if (!saved.length && !text) chips.push(...["solar panels", "electricity prices", "HDB flats"].map(word => button(word, null, search(word))));
+  panel.querySelector(".saved").replaceChildren(...chips);
+  const q = encodeURIComponent(query.local ? `${text} Singapore` : text);
+  panel.querySelector(".elsewhere").replaceChildren(...(text ? [["Google News ↗", `https://news.google.com/search?q=${q}&hl=en-SG&gl=SG&ceid=SG:en`], ["Bing News ↗", `https://www.bing.com/news/search?q=${q}`]] : []).map(([label, link]) => {
+    const a = el("a", label);
+    a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }));
+}
+async function loadSearch(index, fresh) { runSearch(index, fresh); }  // not awaited, so that a new search can always be typed
+
+// ---- Eventbrite ----
+// The scheduled job (eventbrite.js) leaves the list in eventbrite.json twice a day.
+const TICKET_KINDS = ["✨ All", "🎉 This Weekend", "😂 Comedy", "🎵 Music", "🍜 Food & Drink", "🎨 Art & Workshops", "💼 Networking", "💻 Tech", "🏃 Fitness", "👨‍👩‍👧 Family", "🆓 Free"];
+const MOST_TICKETS = 30;
+let tickets = [], ticketKind = 2, ticketWords = "";
+const hour = time => { const [h, m] = (time || "").split(":").map(Number); return Number.isInteger(h) ? `${h % 12 || 12}${m ? "." + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}` : ""; };
+function weekend() {  // the coming Saturday and Sunday, or what is left of this one
+  const today = ymd(Date.now()), day = new Date(today).getUTCDay(), add = days => new Date(Date.parse(today) + days * 24 * HOUR).toISOString().slice(0, 10);
+  return day === 0 ? [today, today] : [add(6 - day), add(7 - day)];
+}
+function findTickets() {
+  const today = ymd(Date.now()), kind = TICKET_KINDS[ticketKind].replace(/^\S+ /, ""), [from, to] = weekend(), matches = ticketWords.trim() ? matcher(ticketWords) : null;
+  return tickets.filter(e => e.end >= today && (matches ? matches(`${e.name} ${e.about} ${e.venue} ${e.kinds.join(" ")}`) :
+    kind === "All" ? true : kind === "This Weekend" ? e.start <= to && e.end >= from : e.kinds.includes(kind)))
+    .sort((a, b) => (a.start < today) - (b.start < today) || a.start.localeCompare(b.start) || (a.time || "").localeCompare(b.time || ""));  // long-running ones last
+}
+function showTickets(index) {
+  const panel = $("panel-" + index), today = ymd(Date.now());
+  if (!panel.querySelector(".finder")) {
+    const form = el("form", "", "finder"), box = el("input");
+    box.type = "search"; box.maxLength = 60; box.placeholder = "Find an event, like jazz"; box.enterKeyHint = "search"; box.setAttribute("aria-label", "Find an event");
+    box.oninput = () => { ticketWords = box.value; showTickets(index); };
+    form.onsubmit = event => { event.preventDefault(); box.blur(); };
+    form.append(box);
+    panel.replaceChildren(form, el("div", "", "windows kinds"), el("div", "", "results"));
+  }
+  panel.querySelector(".windows").replaceChildren(...TICKET_KINDS.map((label, i) => {
+    const button = el("button", label);
+    button.type = "button"; button.setAttribute("aria-pressed", !ticketWords.trim() && i === ticketKind);
+    button.onclick = () => { ticketKind = i; ticketWords = panel.querySelector("input").value = ""; showTickets(index); panel.querySelectorAll(".windows button")[i].focus(); };
+    return button;
+  }));
+  queues[index] = [];
+  const found = findTickets(), list = el("ol"), words = ticketWords.trim();
+  for (const e of found.slice(0, MOST_TICKETS)) {
+    const times = [hour(e.time), e.start === e.end ? hour(e.endTime) : ""].filter(Boolean).join(" to ");
+    list.append(placeCard(index, {
+      name: e.link, title: e.name, poster: "🎟️ " + e.name, image: e.image,
+      lines: [["📝", e.about === e.name ? "" : e.about], ["📅", (e.start === e.end ? niceDay(e.start) : `${niceDay(e.start)} to ${niceDay(e.end)}`) + (e.more ? " (more dates on Eventbrite)" : "")],
+        ["⏳", e.start > today ? countdown(e.start) : e.start === today ? "Today!" : "On now"], ["🕗", times],
+        ["📍", e.address.startsWith(e.venue) ? e.address : [e.venue, e.address].filter(Boolean).join(", ")], ["💵", e.kinds.includes("Free") ? "Free" : "Price: see Eventbrite"]],
+      buttons: [["🎟️ View on Eventbrite", e.link, true], ["Map", mapLink(e.venue, e.address || "Singapore")]],
+    }));
+  }
+  const more = el("a", words ? `🔎 Search all of Eventbrite for ${words}` : "🔎 See more on Eventbrite"), bar = el("div", "", "windows elsewhere");
+  more.href = "https://www.eventbrite.sg/d/singapore--singapore/" + (words ? encodeURIComponent(words.toLowerCase().replace(/\s+/g, "-")) + "/" : ticketKind === 2 ? "comedy/" : "events/");
+  more.target = "_blank"; more.rel = "noopener noreferrer";
+  bar.append(more);
+  const count = !tickets.length ? "The event list could not be loaded. Tap Refresh, or open Eventbrite below." : !found.length ? "No events found. Try another word, or search Eventbrite below."
+    : `${found.length} event${found.length === 1 ? "" : "s"}, soonest first${found.length > MOST_TICKETS ? `. Showing the first ${MOST_TICKETS}` : ""}. Anyone can post on Eventbrite, so check the organiser before you pay.`;
+  panel.querySelector(".results").replaceChildren(el("p", count, "window-dates"), list, bar);
+}
+async function loadTickets(index) {
+  showTickets(index);
+  const answer = /^https?:$/.test(location.protocol) ? await fetch("eventbrite.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+  if (answer?.events?.length) tickets = answer.events;
+  showTickets(index);
+  state[index].status = "Events in Singapore from Eventbrite." + (answer ? ` Updated ${sgt(answer.made, {day: "numeric", month: "short"})}, ${clock(answer.made)}.` : "");
 }
 
 // On the web version, a scheduled job (collect.js) leaves ready-made news in data.json next to this page.

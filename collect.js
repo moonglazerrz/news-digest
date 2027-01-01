@@ -7,6 +7,7 @@ const path = require("path");
 const {chromium} = require("playwright");
 
 const findPhotos = require("./photos.js");
+const findTickets = require("./eventbrite.js");
 
 const OUT = path.join(__dirname, "site");
 
@@ -61,8 +62,23 @@ async function collect(prepare = async () => {}, before = null) {
         s.image ||= known.get(s.link) || "";
         if (!s.points?.length) s.points = points.get(s.link) || [];
       }
-      return {data, report};
+      // Everything read in this run, and the last two weeks of earlier runs, for the Search tab.
+      const extra = await Promise.all(LIBRARY_FEEDS.map(feed => loadFeed(feed, 14)));
+      for (const r of extra) report.push(`${r.recent.length ? "WORKS " : "FAILED"}  Library: ${r.url.slice(0, 90)} (${r.recent.length}) ${r.recent.length ? "" : r.reasons.join("; ") || r.error}`);
+      const library = new Map();
+      for (const s of [...Object.values(data.sections).flatMap(x => x.stories), ...state.flatMap(x => x.results || []).flatMap(r => r.recent || []), ...extra.flatMap(r => r.recent), ...(before?.archive || [])]) {
+        if (!library.has(s.link) && !isGoogle(s.link) && isRecent(s, 14)) library.set(s.link, {title: s.title, summary: shorten(s.summary || "", 200), link: s.link, time: s.time, source: s.source, image: realPhoto(s.image, s)});
+      }
+      const archive = [...library.values()].sort((a, b) => b.time - a.time).slice(0, 2500);
+      return {data, report, archive};
     }, before);
+    // Eventbrite changes slowly, so twice a day is enough. If it cannot be read, the last list stays.
+    found.tickets = before?.tickets;
+    if (!(Date.now() - found.tickets?.made < 11 * 3600e3)) {
+      const {events, report} = await page.evaluate(findTickets);
+      found.report.push(...report.sort(), `Eventbrite: ${events.length} events.`);
+      if (events.length >= 20) found.tickets = {made: Date.now(), events};
+    }
     const pictures = await page.evaluate(findPhotos, found.data);
     found.seen = await page.evaluate(() => Object.fromEntries([...looked].filter(link => articles[link]?.time)
       .map(link => [link, (({title, about, image, time, points}) => ({title, about: shorten(about || ""), image, time, points: (points || []).slice(0, 3)}))(articles[link])])));
@@ -127,8 +143,8 @@ async function main() {
   }
   if (process.argv.includes("--check")) return;
   const before = await published() || {};
-  before.seen = await published("seen.json");
-  const {data, seen, report} = await collect(undefined, before);
+  [before.seen, before.archive, before.tickets] = await Promise.all(["seen.json", "archive.json", "eventbrite.json"].map(file => published(file)));
+  const {data, seen, archive, tickets, report} = await collect(undefined, before);
   console.log(report.join("\n"));
   if (!Object.keys(data.sections).length) {
     console.error("Nothing could be collected, so the published page is left as it was.");
@@ -143,6 +159,9 @@ async function main() {
   delete data.expected;
   fs.writeFileSync(path.join(OUT, "data.json"), JSON.stringify(data));
   fs.writeFileSync(path.join(OUT, "seen.json"), JSON.stringify(seen));
+  fs.writeFileSync(path.join(OUT, "archive.json"), JSON.stringify(archive));
+  if (tickets) fs.writeFileSync(path.join(OUT, "eventbrite.json"), JSON.stringify(tickets));
+  console.log(`Search library: ${archive.length} stories. Eventbrite: ${tickets?.events.length || 0} events.`);
   console.log(`Story pages remembered: ${Object.keys(before.seen || {}).length} before, ${Object.keys(seen).length} now.`);
   console.log(`Saved ${Object.keys(data.sections).length} news tabs.`);
 }
