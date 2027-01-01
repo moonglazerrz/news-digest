@@ -9,7 +9,18 @@ const findPhotos = require("./photos.js");
 
 const OUT = path.join(__dirname, "site");
 
-async function collect(prepare = async () => {}) {
+// What is on the published page now. Gossip and lifestyle stories stay until they are too old,
+// because the section page they come from does not list the same stories every time.
+async function published() {
+  const [owner, name] = (process.env.GITHUB_REPOSITORY || "").split("/");
+  if (!name) return null;
+  try {
+    const reply = await fetch(`https://${owner}.github.io/${name}/data.json?${Date.now()}`, {signal: AbortSignal.timeout(15000)});
+    return reply.ok ? await reply.json() : null;
+  } catch { return null; }
+}
+
+async function collect(prepare = async () => {}, before = null) {
   // Browsers normally stop a page reading other sites' feeds. This job reads them directly instead of through helpers.
   const browser = await chromium.launch({args: ["--disable-web-security"]});
   try {
@@ -18,7 +29,7 @@ async function collect(prepare = async () => {}) {
     await prepare(page);
     await page.addInitScript(() => { window.COLLECTING = true; });
     await page.goto("file://" + path.join(__dirname, "news.html"));
-    const found = await page.evaluate(async () => {
+    const found = await page.evaluate(async before => {
       ROUTES.splice(1);
       PAGE_ROUTES.splice(1);
       working = Infinity;  // no pictures or key points here: the reader's own browser adds those
@@ -28,14 +39,23 @@ async function collect(prepare = async () => {}) {
         await load(i, true);
         const {digest, gigs, results} = state[i];
         if (digest) data.sections[section.name] = {...digest, stories: digest.stories.map(({title, summary, link, time, source, image, also}) => ({title, summary, link, time, source, image, also}))};
+        const kept = section.days > 1 && data.sections[section.name];
+        if (kept) {
+          const old = (before?.sections?.[section.name]?.stories || []).filter(s => usable(s) && isRecent(s, section.days) &&
+            !(section.skip && section.skip.test(s.title)) && !kept.stories.some(now => now.link === s.link || isDuplicate(now, s)));
+          const extra = old.slice(0, Math.max(0, PER_SECTION - kept.stories.length));
+          kept.stories.push(...extra);
+          if (extra.length) report.push(`KEPT    ${section.name}: ${extra.length} from the last run`);
+          kept.note = makeNote(results, kept.stories, !!section.big);
+        }
         if (gigs) data.gigs = gigs;
         for (const r of results || []) {
           const count = r.recent ? r.recent.length : gigs?.shows.length || 0;
-          report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? "" : " " + (r.reasons.join("; ") || `${r.error}; ${r.links ? `${r.links} links, ` : ""}${r.total} stories read, newest ${r.newest ? new Date(r.newest).toISOString().slice(0, 16) : `undated (${r.rawDate || "no date given"})`}`)}`);
+          report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? (r.links ? ` of ${r.total} read, ${r.links} links` : "") : " " + (r.reasons.join("; ") || `${r.error}; ${r.links ? `${r.links} links, ` : ""}${r.total} stories read, newest ${r.newest ? new Date(r.newest).toISOString().slice(0, 16) : `undated (${r.rawDate || "no date given"})`}`)}`);
         }
       }
       return {data, report};
-    });
+    }, before);
     const pictures = await page.evaluate(findPhotos, found.data);
     found.data.photos = pictures.photos;
     for (const {link, src, credit} of pictures.stories) {
@@ -93,7 +113,7 @@ async function main() {
     process.exit(1);
   }
   if (process.argv.includes("--check")) return;
-  const {data, report} = await collect();
+  const {data, report} = await collect(undefined, await published());
   console.log(report.join("\n"));
   if (!Object.keys(data.sections).length) {
     console.error("Nothing could be collected, so the published page is left as it was.");
