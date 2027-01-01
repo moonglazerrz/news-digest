@@ -5,6 +5,8 @@ const fs = require("fs");
 const path = require("path");
 const {chromium} = require("playwright");
 
+const findPhotos = require("./photos.js");
+
 const OUT = path.join(__dirname, "site");
 
 async function collect(prepare = async () => {}) {
@@ -16,7 +18,7 @@ async function collect(prepare = async () => {}) {
     await prepare(page);
     await page.addInitScript(() => { window.COLLECTING = true; });
     await page.goto("file://" + path.join(__dirname, "news.html"));
-    return await page.evaluate(async () => {
+    const found = await page.evaluate(async () => {
       ROUTES.splice(1);
       PAGE_ROUTES.splice(1);
       working = Infinity;  // no pictures or key points here: the reader's own browser adds those
@@ -34,6 +36,13 @@ async function collect(prepare = async () => {}) {
       }
       return {data, report};
     });
+    const pictures = await page.evaluate(findPhotos, found.data);
+    found.data.photos = pictures.photos;
+    for (const {link, src} of pictures.stories) {
+      for (const {stories} of Object.values(found.data.sections)) for (const s of stories) if (s.link === link) s.image = src;
+    }
+    found.report.push(...pictures.report);
+    return found;
   } finally {
     await browser.close();
   }

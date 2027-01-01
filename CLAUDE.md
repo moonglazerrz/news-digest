@@ -10,7 +10,7 @@ Only `EVENTS`, `EVENTS_CHECKED`, `GIGS` and `GIGS_CHECKED` in `news.html` change
 - Find big public events in Singapore from today to three months ahead: festivals, exhibitions, shows, sport, fairs. Concerts go in `GIGS`, everything else in `EVENTS`.
 - Add an event only when its dates come from the organiser, venue or ticket seller, or from two independent sources. If sources disagree, say so in `status`.
 - Never guess a date, price, time or address. Leave the field out.
-- `info` is a page about that one event, because its main picture is shown. If the page covers many events, add `noPhoto: true`.
+- `info` is a page about that one event, because its main picture is shown. If the page covers many events, add `noPhoto: true`. `photos.js` then only takes a picture there that is named after the event, and otherwise shows the venue from Wikipedia.
 - `buy` is only an official seller, never a resale site.
 - Correct changed dates and sold-out notes. Remove cancelled events and those that ended more than a week ago.
 - Keep each list under 40 entries. Keep `about` to one short, plain sentence in your own words.
