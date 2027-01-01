@@ -326,7 +326,8 @@ function webImage(address, base) {
   } catch { return ""; }
 }
 // Publishers use their logo when a story has no photo. A picture shared by several stories is one of those too.
-const LOGO = /logo|default|placeholder|fallback|favicon|no-?image|social-?share|share-?image|\.svg/i;
+// The first entry is the Straits Times logo, whose address does not say so.
+const LOGO = /straitstimes\/4e77bf2f50f58202|logo|default|placeholder|fallback|favicon|no-?image|social-?share|share-?image|\.svg/i;
 function realPhoto(image, story) {
   if (!image || image === story.link || LOGO.test(image.split("?")[0].split("/").slice(-2).join("/"))) return "";
   return Object.entries(articles).some(([link, a]) => link !== story.link && a?.image === image) ? "" : image;
