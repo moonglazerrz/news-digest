@@ -29,7 +29,7 @@ async function collect(prepare = async () => {}) {
         if (gigs) data.gigs = gigs;
         for (const r of results || []) {
           const count = r.recent ? r.recent.length : gigs?.shows.length || 0;
-          report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? "" : " " + (r.reasons.join("; ") || `${r.error}; ${r.total} stories read, newest ${r.newest ? new Date(r.newest).toISOString().slice(0, 16) : `undated (${r.rawDate || "no date given"})`}`)}`);
+          report.push(`${count ? "WORKS " : r.reasons.length ? "FAILED" : "QUIET "}  ${section.name}: ${r.source} (${count})${count ? "" : " " + (r.reasons.join("; ") || `${r.error}; ${r.links ? `${r.links} links, ` : ""}${r.total} stories read, newest ${r.newest ? new Date(r.newest).toISOString().slice(0, 16) : `undated (${r.rawDate || "no date given"})`}`)}`);
         }
       }
       return {data, report};

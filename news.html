@@ -330,7 +330,7 @@ async function addTimes(stories) {
         article = await fetchArticle(s);
         if (article) remember(s.link, article);
       }
-      if (article?.time) done.push({...s, title: article.title || s.title, image: article.image, summary: shorten(article.about), time: article.time, place: stories.indexOf(s)});
+      if (article?.time) done.push({...s, title: article.title || s.title, image: article.image || s.image, summary: shorten(article.about) || s.summary, time: article.time, place: stories.indexOf(s)});
     }
   };
   await Promise.race([Promise.all([reader(), reader(), reader()]), new Promise(end => setTimeout(end, 30000))]);
@@ -388,15 +388,19 @@ function readOnce(url, read) {
 }
 const span = (days = 1) => days === 1 ? "24 hours" : `${days} days`;
 async function loadFeed([source, url, options = {}], days) {
-  let {all, reasons} = await readOnce(url, async () => {
+  let {all, reasons, links} = await readOnce(url, async () => {
     if (!options.page) {
       const got = await race(url, body => parseFeed(body, source));
       got.all.forEach((s, i) => { s.place = i; });
+      if (got.all.length && !got.all.some(s => s.time)) {  // a feed without dates: get them from the story pages
+        const timed = await addTimes(got.all.slice(0, 12));
+        return {all: timed, reasons: timed.length ? [] : [`${got.all.length} stories, but no dates in the feed or on the story pages`]};
+      }
       return got;
     }
     const got = await race(url, body => parsePage(body, source, url, options.page));
     const timed = await addTimes(got.all);
-    return {all: timed, reasons: got.all.length && !timed.length ? ["story pages could not be read"] : got.reasons};
+    return {all: timed, links: got.all.length, reasons: got.all.length && !timed.length ? ["story pages could not be read"] : got.reasons};
   });
   const rawDate = all.find(s => !s.time)?.rawDate, newest = Math.max(0, ...all.map(s => s.time || 0)), total = all.length;
   if (options.link) all = all.filter(s => options.link.test(s.link));
@@ -411,7 +415,7 @@ async function loadFeed([source, url, options = {}], days) {
   }
   recent = recent.map(s => ({...s})).sort((a, b) => b.time - a.time);
   if (options.local) recent.forEach(s => { s.local = true; });  // from a Singapore page, even if the text does not say so
-  return {source, url, recent, reasons, newest, total, rawDate, error: recent.length ? "" : reasons.length ? "could not be loaded" : `had nothing for this tab from the last ${span(days)}`};
+  return {source, url, recent, reasons, newest, total, links, rawDate, error: recent.length ? "" : reasons.length ? "could not be loaded" : `had nothing for this tab from the last ${span(days)}`};
 }
 
 const words = title => new Set((title.toLowerCase().replace(/['’]s\b/g, "").match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)));
