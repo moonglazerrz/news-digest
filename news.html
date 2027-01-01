@@ -281,6 +281,11 @@ const isGoogle = link => link.startsWith("https://news.google.com/");
 const usable = s => s.title && (ownLink(s.link, s.source) || isGoogle(s.link));
 // Google News adds the publisher to each headline and only repeats the headline as the summary.
 const tidy = s => isGoogle(s.link) ? {...s, title: s.title.replace(/\s+-\s+[^-]+$/, ""), summary: "", image: ""} : s;
+// Usually pubDate (RSS) or published (Atom), but some feeds use other names.
+function dateText(item) {
+  const parts = [...item.children], named = pattern => parts.find(node => pattern.test(node.localName) && node.textContent.trim());
+  return (named(/^(pubDate|published)$/i) || named(/date|publish/i) || named(/^updated$/i))?.textContent.trim() || "";
+}
 function parseFeed(xml, source) {
   if (xml.trimStart().startsWith("{")) {  // rss2json sends JSON, with times in UTC
     const data = JSON.parse(xml);
@@ -298,7 +303,7 @@ function parseFeed(xml, source) {
     const text = get(item, "description", "summary", "content");
     const atom = item.querySelector(':scope > link[rel="alternate"], :scope > link[href]')?.getAttribute("href");
     return {title: clean(get(item, "title")), summary: shorten(clean(text)), image: feedImage(item) || imageIn(text),
-      link: (atom || get(item, "link")).trim(), time: parseTime(get(item, "pubDate", "published", "updated", "date")), source};
+      link: (atom || get(item, "link")).trim(), time: parseTime(dateText(item)), rawDate: dateText(item), source};
   }).filter(usable).map(tidy);
 }
 
@@ -393,7 +398,7 @@ async function loadFeed([source, url, options = {}], days) {
     const timed = await addTimes(got.all);
     return {all: timed, reasons: got.all.length && !timed.length ? ["story pages could not be read"] : got.reasons};
   });
-  const newest = Math.max(0, ...all.map(s => s.time || 0)), total = all.length;
+  const rawDate = all.find(s => !s.time)?.rawDate, newest = Math.max(0, ...all.map(s => s.time || 0)), total = all.length;
   if (options.link) all = all.filter(s => options.link.test(s.link));
   if (options.only) all = all.filter(s => options.only.test(s.title + " " + s.summary));
   let recent = all.filter(s => isRecent(s, days));
@@ -406,7 +411,7 @@ async function loadFeed([source, url, options = {}], days) {
   }
   recent = recent.map(s => ({...s})).sort((a, b) => b.time - a.time);
   if (options.local) recent.forEach(s => { s.local = true; });  // from a Singapore page, even if the text does not say so
-  return {source, url, recent, reasons, newest, total, error: recent.length ? "" : reasons.length ? "could not be loaded" : `had nothing for this tab from the last ${span(days)}`};
+  return {source, url, recent, reasons, newest, total, rawDate, error: recent.length ? "" : reasons.length ? "could not be loaded" : `had nothing for this tab from the last ${span(days)}`};
 }
 
 const words = title => new Set((title.toLowerCase().replace(/['’]s\b/g, "").match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w)));
@@ -518,8 +523,10 @@ function readArticle(body, story) {
     .map(p => p.textContent.replace(/\s+/g, " ").trim())
     .filter(t => t.length >= 40 && !NOT_NEWS.test(t));
   if (!image && !paragraphs.length) throw new Error("not an article page");
-  const published = meta("article:published_time") || body.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ||
-    doc.querySelector("article time[datetime], main time[datetime], time[datetime]")?.getAttribute("datetime");
+  const dated = [...doc.querySelectorAll("meta[content]")].find(m => /publish(ed)?[-_:]?(time|date)|pub-?date|datePublished/i.test(m.getAttribute("property") || m.getAttribute("name") || m.getAttribute("itemprop") || ""));
+  const published = meta("article:published_time") || dated?.getAttribute("content") || body.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ||
+    doc.querySelector("article time[datetime], main time[datetime], time[datetime]")?.getAttribute("datetime") ||
+    root.textContent.match(/\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* 20\d\d,? +\d{1,2}:\d\d ?[AP]M/i)?.[0].replace(/(\d)([AP]M)$/i, "$1 $2");
   const about = clean(meta("og:description"));
   const title = clean(meta("og:title")).replace(/\s+[|–-]\s+(AsiaOne|CNA|Mothership)[^|]*$/i, "").replace(/, \w+ News - AsiaOne$/i, "");
   return {image, about, title, time: parseTime(published) || 0, points: keyPoints(paragraphs, {...story, summary: story.summary || about})};
