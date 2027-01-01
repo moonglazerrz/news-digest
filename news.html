@@ -389,16 +389,16 @@ function parsePage(body, source, address, pattern) {
   return stories.slice(0, window.COLLECTING ? 36 : 12);  // the scheduled job has time to read more than a phone does
 }
 async function addTimes(stories) {
-  const waiting = [...stories], done = [], retried = new Set();
+  const waiting = [...stories], done = [], tries = new Map();
   const reader = async () => {
     for (let s; (s = waiting.shift());) {
       let article = articles[s.link];
       if (!article?.time) {
         article = await fetchArticle(s);
         if (article) remember(s.link, article);
-        else if (window.COLLECTING && !retried.has(s.link)) {  // a slow site: try once more a little later
-          retried.add(s.link);
-          await new Promise(next => setTimeout(next, 1500));
+        else if (window.COLLECTING && (tries.get(s.link) || 0) < 3) {  // a busy site: wait longer each time, then try again
+          tries.set(s.link, (tries.get(s.link) || 0) + 1);
+          await new Promise(next => setTimeout(next, 4000 * tries.get(s.link)));
           waiting.push(s);
           continue;
         }
