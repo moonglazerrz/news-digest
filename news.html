@@ -389,13 +389,19 @@ function parsePage(body, source, address, pattern) {
   return stories.slice(0, window.COLLECTING ? 36 : 12);  // the scheduled job has time to read more than a phone does
 }
 async function addTimes(stories) {
-  const waiting = [...stories], done = [];
+  const waiting = [...stories], done = [], retried = new Set();
   const reader = async () => {
     for (let s; (s = waiting.shift());) {
       let article = articles[s.link];
       if (!article?.time) {
         article = await fetchArticle(s);
         if (article) remember(s.link, article);
+        else if (window.COLLECTING && !retried.has(s.link)) {  // a slow site: try once more a little later
+          retried.add(s.link);
+          await new Promise(next => setTimeout(next, 1500));
+          waiting.push(s);
+          continue;
+        }
       }
       if (article?.time) done.push({...s, title: article.title || s.title, image: article.image || s.image, summary: shorten(article.about) || s.summary, time: article.time, place: stories.indexOf(s)});
     }
@@ -607,7 +613,7 @@ const PAGE_ROUTES = [ROUTES[0], ROUTES[1], ROUTES[2], url => "https://api.microl
 const routeScore = {};  // publisher -> how each route has done, so failing ones are dropped quickly
 async function fetchArticle(story) {
   const scores = routeScore[story.source] ||= PAGE_ROUTES.map(() => 0);
-  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2).sort((a, b) => scores[b] - scores[a] || a - b);
+  const order = PAGE_ROUTES.map((_, i) => i).filter(i => scores[i] > -2 || PAGE_ROUTES.length === 1).sort((a, b) => scores[b] - scores[a] || a - b);
   for (const i of order) {
     try {
       const reply = await fetch(PAGE_ROUTES[i](story.link), {signal: AbortSignal.timeout(12000), credentials: "omit"});
