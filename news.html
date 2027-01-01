@@ -135,13 +135,16 @@ const googleNews = site => `https://news.google.com/rss/search?q=${encodeURIComp
 //   page: what a story's address looks like on that page    backup: used if the page cannot be read
 const asiaOne = (part, only, always) => ["AsiaOne", `https://www.asiaone.com/${part}`,
   {page: new RegExp(`^/${part}/[a-z0-9]+(-[a-z0-9]+){2,}/?$`), backup: googleNews("asiaone.com"), backupOnly: only, only: always, local: part === "singapore"}];
+// AsiaOne's own collection of stories about Singapore celebrities, so every story on it counts as local.
+const LOCAL_STARS = ["AsiaOne", "https://www.asiaone.com/tags/local-celebrities",
+  {page: /^\/(entertainment|singapore|lifestyle)\/[a-z0-9]+(-[a-z0-9]+){2,}\/?$/, local: true}];
 const mothership = (part, only) => ["Mothership", `https://mothership.sg/category/${part}/`,
   {page: /^\/20\d\d\/\d\d\/[a-z0-9-]+\/?$/, backup: googleNews("mothership.sg"), backupOnly: only, only}];
 const GOSSIP = /\b(celebrit\w*|actors?|actress\w*|singers?|stars?|superstar|idols?|k-?pop|k-?drama|c-?drama|influencers?|youtubers?|tiktok\w*|streamers?|djs?|comedian|getai|mediacorp|showbiz|film|movie|netflix|dating|romance|girlfriend|boyfriend|married|marr(?:y|ies|iage)|wedding|weds|divorc\w*|split|break-?up|affair|pregnan\w*|newborn|feud|scandal|rumou?rs?|viral|netizens?|instagram|fans?|blackpink|bts|taylor swift|hollywood)\b/i;
 // Stricter, for pages of general news: words like "viral" or "netizens" are not enough there.
 const SHOWBIZ = /\b(celebrit\w*|actors?|actress\w*|singers?|getai|mediacorp|showbiz|influencers?|youtubers?|streamers?|deejays?|djs?|comedian|star awards|local stars?|k-?pop|bts|blackpink|hollywood)\b/i;
 const LIFESTYLE = /\b(food|eat\w*|restaurants?|cafes?|hawkers?|stalls?|buffets?|menu|dishes|bak\w+|coffee|bubble tea|bbt|desserts?|snacks?|travel\w*|trips?|holidays?|hotels?|staycation|malls?|shopping|fashion|beauty|skincare|wellness|fitness|home decor|renovat\w*|parenting|pets?|things to do|festival|pop-?up|exhibition|opens?(?! up\b)|opening|outlets?|ikea|uniqlo|michelin)\b/i;
-const SINGAPORE = /\b(singapore\w*|s'?pore\w*|s’pore\w*|sg|mediacorp|getai|hdb|orchard|sentosa|jurong|tampines|toa payoh|jj lin|stefanie sun|fann wong|christopher lee|zoe tay|jeanette aw|rebecca lim|mark lee|jack neo|chantalle ng|desmond tan|joanne peh|qi yuwu|felicia chin|romeo tan|tay ping hui|dennis chew|gurmit singh|fandi|ben yeo|tosh zhang|xiaxue|night owl cinematics|tosh rock|kit chan|a-do|taufik batisah|nathan hartono|benjamin kheng|iman fandi|wang yuqing|chen xiuhuan|kelvin soon|chen hanwei|zheng geping|hong huifang|xiang yun|edmund chen|chen shucheng|chen liping|huang biren|pan lingling|guo liang|quan yifeng|dasmond koh|kym ng|bryan wong|pornsak|lee teng|jeremy chan|jesseca liu|ya hui|carrie wong|paige chua|xu bin|richie koh|tyler ten|he yingying|hazelle teo|glenn yong|boon hui lu|joi chua|olivia ong|tay kewei|adrian pang|hossan leong|kumar|irene ang|michelle chia|sheila sim|elvin ng|pierre png|andie chen|kate pang|shaun chen|james seah|somaline ang|cynthia koh|yvonne lim|ann kok|aileen tan|zhu houren|marcus chin|henry thia|patricia mok|gerald koh)\b/i;
+const SINGAPORE = /\b(singapore\w*|s'?pore\w*|s’pore\w*|sg|mediacorp|getai|hdb|orchard|sentosa|jurong|tampines|toa payoh|jj lin|stefanie sun|fann wong|christopher lee|zoe tay|jeanette aw|rebecca lim|mark lee|jack neo|chantalle ng|desmond tan|joanne peh|qi yuwu|felicia chin|romeo tan|tay ping hui|dennis chew|gurmit singh|fandi|ben yeo|tosh zhang|xiaxue|night owl cinematics|tosh rock|kit chan|a-do|taufik batisah|nathan hartono|benjamin kheng|iman fandi|wang yuqing|chen xiuhuan|kelvin soon|chen hanwei|zheng geping|hong huifang|xiang yun|edmund chen|chen shucheng|chen liping|huang biren|pan lingling|guo liang|quan yifeng|dasmond koh|kym ng|bryan wong|pornsak|lee teng|jeremy chan|jesseca liu|ya hui|carrie wong|paige chua|xu bin|richie koh|tyler ten|he yingying|hazelle teo|glenn yong|boon hui lu|joi chua|olivia ong|tay kewei|adrian pang|hossan leong|kumar|irene ang|michelle chia|sheila sim|elvin ng|pierre png|andie chen|kate pang|shaun chen|james seah|somaline ang|cynthia koh|yvonne lim|ann kok|aileen tan|zhu houren|marcus chin|henry thia|patricia mok|gerald koh|ayden sng|yasminne cheng|gladys bay|narelle kheng|evelyn tan|bryan kok|star search)\b/i;
 const GRIM = /\b(murder\w*|rap(?:e|ed|ist)|sexual\w*|molest\w*|suicide|stabb\w*|crash\w*|jail\w*|killed|kills|police|arrest\w*|court|accident|fire|scam\w*|war|missile\w*)\b/i;
 // Sections with "big" rank the biggest stories first; the others split evenly between their sources, newest first.
 //   days: how far back to look (1 if not given)
@@ -171,9 +174,9 @@ const SECTIONS = [
     ],
     big: /\b(apple|google|alphabet|microsoft|amazon|meta|nvidia|openai|anthropic|tesla|spacex|tiktok|samsung|tsmc|intel|ai|chips?|breach|hack\w*|outage|antitrust|ban\w*|lawsuit|layoffs?|acqui\w+|ipo|billion|trillion|launch\w*)\b/gi,
     skip: /\b(coupons?|promo codes?|gift guide|% off|best .*deals|deals of|buying guide)\b|^(the )?(\d+ )?best\b|\breview( \(20\d\d\))?:|^review\b/i},
-  {icon: "🇸🇬", name: "SG Gossip", singapore: true, days: 14, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), asiaOne("singapore", SHOWBIZ, SHOWBIZ), mothership("lifestyle", GOSSIP), mothership("abroad", SHOWBIZ), mothership("news", SHOWBIZ)],
+  {icon: "🇸🇬", name: "SG Gossip", singapore: true, days: 14, skip: GRIM, feeds: [LOCAL_STARS, asiaOne("entertainment", GOSSIP), mothership("lifestyle", GOSSIP), mothership("abroad", SHOWBIZ), mothership("news", SHOWBIZ)],
     big: /\b(mediacorp|star awards|jj lin|stefanie sun|fann wong|zoe tay|jeanette aw|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
-  {icon: "🌟", name: "World Gossip", singapore: false, days: 3, skip: GRIM, feeds: [asiaOne("entertainment", GOSSIP), mothership("lifestyle", GOSSIP), mothership("abroad", SHOWBIZ)],
+  {icon: "🌟", name: "World Gossip", singapore: false, days: 3, skip: GRIM, feeds: [LOCAL_STARS, asiaOne("entertainment", GOSSIP), mothership("lifestyle", GOSSIP), mothership("abroad", SHOWBIZ)],
     big: /\b(blackpink|bts|taylor swift|jay chou|hollywood|netflix|oscars?|grammys?|wedding|married|divorc\w*|split|pregnan\w*|scandal|viral|dies|lawsuit)\b/gi},
   {icon: "🎭", name: "Lifestyle", days: 3, skip: GRIM, feeds: [
       ["CNA Lifestyle", CNA_FEED.replace("&category=", ""), {link: /\/\/cnalifestyle\./}],
@@ -405,7 +408,9 @@ function parsePage(body, source, address, pattern) {
   if (stories.length < 3) throw new Error("no stories found on the page");
   return stories.slice(0, window.COLLECTING ? 36 : 12);  // the scheduled job has time to read more than a phone does
 }
+const looked = new Set();  // links of the stories whose own page was needed
 async function addTimes(stories) {
+  for (const s of stories) looked.add(s.link);
   const waiting = [...stories], done = [], tries = new Map();
   const reader = async () => {
     for (let s; (s = waiting.shift());) {
@@ -519,9 +524,13 @@ function isDuplicate(a, b) {
 }
 // Rank by how many sources report a story, how prominent and recent it is, and whether it is a major topic.
 function pickBiggest(results, section) {
+  const local = new Set(results.flatMap(r => r.recent).filter(s => s.local).map(s => s.link));
+  const listed = new Set();  // the same story can be on two pages of one publisher
   const pool = results.flatMap(r => r.recent).filter(s => {
     const text = s.title + " " + s.summary;
-    return !("singapore" in section && section.singapore !== (s.local || SINGAPORE.test(text))) && !(section.only && !section.only.test(text)) && !(section.skip && section.skip.test(s.title));
+    if (listed.has(s.link)) return false;
+    listed.add(s.link);
+    return !("singapore" in section && section.singapore !== (local.has(s.link) || SINGAPORE.test(text))) && !(section.only && !section.only.test(text)) && !(section.skip && section.skip.test(s.title));
   });
   const seen = new Map();
   for (const s of pool) {

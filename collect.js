@@ -12,11 +12,11 @@ const OUT = path.join(__dirname, "site");
 
 // What is on the published page now. Gossip and lifestyle stories stay until they are too old,
 // because the section page they come from does not list the same stories every time.
-async function published() {
+async function published(file = "data.json") {
   const [owner, name] = (process.env.GITHUB_REPOSITORY || "").split("/");
   if (!name) return null;
   try {
-    const reply = await fetch(`https://${owner}.github.io/${name}/data.json?${Date.now()}`, {signal: AbortSignal.timeout(15000)});
+    const reply = await fetch(`https://${owner}.github.io/${name}/${file}?${Date.now()}`, {signal: AbortSignal.timeout(15000)});
     return reply.ok ? await reply.json() : null;
   } catch { return null; }
 }
@@ -33,6 +33,8 @@ async function collect(prepare = async () => {}, before = null) {
     const found = await page.evaluate(async before => {
       ROUTES.splice(1);
       PAGE_ROUTES.splice(1);
+      // Story pages read by an earlier run are not opened again, which is quicker and kinder to the publishers.
+      for (const [link, article] of Object.entries(before?.seen || {})) articles[link] = {...article, at: Date.now()};
       const data = {made: Date.now(), expected: SECTIONS.filter(s => !s.own).map(s => s.name), sections: {}, gigs: null}, report = [];
       for (const [i, section] of SECTIONS.entries()) {
         if (section.own && section.own !== loadGigs) continue;
@@ -62,6 +64,8 @@ async function collect(prepare = async () => {}, before = null) {
       return {data, report};
     }, before);
     const pictures = await page.evaluate(findPhotos, found.data);
+    found.seen = await page.evaluate(() => Object.fromEntries([...looked].filter(link => articles[link]?.time)
+      .map(link => [link, (({title, about, image, time, points}) => ({title, about: shorten(about || ""), image, time, points: (points || []).slice(0, 3)}))(articles[link])])));
     found.data.photos = pictures.photos;
     found.data.dates = pictures.dates;
     for (const {link, src, credit} of pictures.stories) {
@@ -122,7 +126,9 @@ async function main() {
     process.exit(1);
   }
   if (process.argv.includes("--check")) return;
-  const {data, report} = await collect(undefined, await published());
+  const before = await published() || {};
+  before.seen = await published("seen.json");
+  const {data, seen, report} = await collect(undefined, before);
   console.log(report.join("\n"));
   if (!Object.keys(data.sections).length) {
     console.error("Nothing could be collected, so the published page is left as it was.");
@@ -136,6 +142,8 @@ async function main() {
   if (missing.length) console.log(`No stories for: ${missing.join(", ")}. The page will try to load these itself.`);
   delete data.expected;
   fs.writeFileSync(path.join(OUT, "data.json"), JSON.stringify(data));
+  fs.writeFileSync(path.join(OUT, "seen.json"), JSON.stringify(seen));
+  console.log(`Story pages remembered: ${Object.keys(before.seen || {}).length} before, ${Object.keys(seen).length} now.`);
   console.log(`Saved ${Object.keys(data.sections).length} news tabs.`);
 }
 
