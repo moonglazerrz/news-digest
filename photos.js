@@ -46,7 +46,7 @@ module.exports = async function findPhotos(data) {
   const MUSIC = /singer|band|group|musician|rapper|duo|trio|songwriter|composer|entertainer|vocalist|dj\b|orchestra/i;
   const VENUE_PAGES = [[/ArtScience/, "ArtScience Museum"], [/National Gallery/, "National Gallery Singapore"], [/Flower Dome|Floral Fantasy|Gardens by the Bay/, "Gardens by the Bay"],
     [/Sands/, "Marina Bay Sands"], [/National Stadium/, "National Stadium, Singapore"], [/Indoor Stadium/, "Singapore Indoor Stadium"], [/Suntec/, "Suntec Singapore Convention and Exhibition Centre"],
-    [/Singapore Expo/, "Singapore Expo"], [/Esplanade/, "Esplanade – Theatres on the Bay"], [/Chinatown/, "Chinatown, Singapore"], [/F1 Pit/, "Marina Bay Street Circuit"], [/Sentosa/, "Sentosa"]];
+    [/Singapore Expo/, "Singapore Expo"], [/Esplanade/, "Esplanade – Theatres on the Bay"], [/Chinatown/, "Chinatown, Singapore"], [/Asian Civilisations/, "Asian Civilisations Museum"], [/Geylang Serai/, "Geylang Serai"], [/F1 Pit/, "Marina Bay Street Circuit"], [/Sentosa/, "Sentosa"]];
 
   const plain = new Set();
   const checked = new Map();
